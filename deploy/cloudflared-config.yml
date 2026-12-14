@@ -1,0 +1,7 @@
+tunnel: cannon
+credentials-file: /root/.cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: c.spirifly.app
+    service: http://127.0.0.1:8095
+  - service: http_status:404

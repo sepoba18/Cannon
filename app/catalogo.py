@@ -1,0 +1,401 @@
+import unicodedata
+import uuid
+from pathlib import Path
+
+import openpyxl
+
+from app import config
+from app.db import ahora_iso, get_config, set_config
+
+PLAZAS_ETIQUETAS = {
+    "1.0": "1 Plaza",
+    "1": "1 Plaza",
+    "1.5": "1½ Plaza",
+    "2.0": "2 Plazas",
+    "2": "2 Plazas",
+    "2.5": "King",
+    "3.0": "Super King",
+    "3": "Super King",
+    "unica": "Única",
+    "única": "Única",
+}
+
+
+def normalizar_texto(texto):
+    if not texto:
+        return ""
+    limpio = unicodedata.normalize("NFD", str(texto).strip().lower())
+    sin_acentos = "".join(c for c in limpio if unicodedata.category(c) != "Mn")
+    return " ".join(sin_acentos.split())
+
+
+def formatear_plaza(plaza_codigo):
+    raw = str(plaza_codigo or "").strip()
+    if not raw:
+        return "Única"
+    clave = raw.lower()
+    return PLAZAS_ETIQUETAS.get(clave, raw)
+
+
+def _parsear_numero(valor, permitir_miles_punto=True):
+    if valor is None:
+        return None
+    if isinstance(valor, (int, float)):
+        return float(valor)
+    texto = str(valor).replace("$", "").replace("%", "").replace(" ", "").strip()
+    if not texto:
+        return None
+    if "." in texto and "," in texto:
+        if texto.find(".") < texto.find(","):
+            texto = texto.replace(".", "").replace(",", ".")
+        else:
+            texto = texto.replace(",", "")
+    elif "," in texto:
+        idx = texto.find(",")
+        if len(texto) - idx == 4 and "," not in texto[idx + 1:]:
+            texto = texto.replace(",", "")
+        else:
+            texto = texto.replace(",", ".")
+    elif "." in texto:
+        if texto.count(".") > 1:
+            texto = texto.replace(".", "")
+        elif permitir_miles_punto and (len(texto) - texto.find(".")) == 4:
+            texto = texto.replace(".", "")
+    try:
+        return float(texto)
+    except ValueError:
+        return None
+
+
+def _detectar_columnas(header_cells):
+    mapa = {}
+    for idx, val in enumerate(header_cells):
+        titulo = str(val or "").strip().upper()
+        if "SKU" in titulo or "CODIGO" in titulo or "CÓDIGO" in titulo:
+            mapa["sku"] = idx
+        elif any(k in titulo for k in ("PRODUCTO", "ARTICULO", "ARTÍCULO", "NOMBRE")):
+            mapa["producto"] = idx
+        elif "CATEGOR" in titulo:
+            mapa["categoria"] = idx
+        elif any(k in titulo for k in ("PLAZA", "MEDIDA")):
+            mapa["plaza"] = idx
+        elif any(k in titulo for k in ("PRECIO", "NORMAL")):
+            mapa["precio"] = idx
+        elif any(k in titulo for k in ("DESCUENTO", "DCTO", "%")):
+            mapa["descuento"] = idx
+    return mapa
+
+
+def importar_excel_a_sqlite(conn, excel_path=None):
+    """Importa el catálogo Excel a SQLite sin sobrescribir productos manuales."""
+    ruta = Path(excel_path) if excel_path else config.EXCEL_PATH
+    if not ruta.exists():
+        raise FileNotFoundError(f"No se encontró el archivo Excel en {ruta}")
+
+    wb = openpyxl.load_workbook(str(ruta), read_only=True, data_only=True)
+    try:
+        if "Catálogo Cannon" in wb.sheetnames:
+            ws = wb["Catálogo Cannon"]
+        elif "Resumen General" in wb.sheetnames:
+            ws = wb["Resumen General"]
+        else:
+            ws = wb.active
+
+        filas_iter = ws.iter_rows(values_only=True)
+        try:
+            encabezado = next(filas_iter)
+        except StopIteration:
+            raise ValueError("La planilla Excel está vacía")
+
+        cols = _detectar_columnas(encabezado)
+        idx_sku = cols.get("sku", 0)
+        idx_prod = cols.get("producto", 1)
+        idx_cat = cols.get("categoria", 2)
+        idx_plaza = cols.get("plaza", 3)
+        idx_precio = cols.get("precio", 4)
+        idx_dcto = cols.get("descuento", 5)
+
+        ts = ahora_iso()
+        skus_vistos = set()
+        registros = []
+
+        for row in filas_iter:
+            max_idx = max(idx_sku, idx_prod, idx_precio)
+            if len(row) <= max_idx or row[idx_prod] is None:
+                continue
+
+            nombre = str(row[idx_prod]).strip()
+            if not nombre or nombre.lower() == "producto":
+                continue
+
+            raw_sku = row[idx_sku] if len(row) > idx_sku else None
+            sku = str(raw_sku).strip() if raw_sku is not None else ""
+            if not sku:
+                continue
+
+            cat_val = row[idx_cat] if len(row) > idx_cat else None
+            categoria = str(cat_val).strip() if cat_val else "Otros"
+
+            plaza_val = row[idx_plaza] if len(row) > idx_plaza else None
+            plaza_codigo = str(plaza_val).strip() if plaza_val is not None and str(plaza_val).strip() else "Única"
+
+            precio = _parsear_numero(row[idx_precio], permitir_miles_punto=isinstance(row[idx_precio], str))
+            if precio is None or precio <= 0:
+                continue
+
+            dcto = 0.0
+            if len(row) > idx_dcto and row[idx_dcto] is not None:
+                raw_dcto = row[idx_dcto]
+                es_texto_pct = isinstance(raw_dcto, str) and "%" in raw_dcto
+                dcto_val = _parsear_numero(raw_dcto, permitir_miles_punto=False)
+                if dcto_val is not None:
+                    if 0.0 < dcto_val < 1.0 and not es_texto_pct:
+                        dcto = dcto_val * 100.0
+                    else:
+                        dcto = dcto_val
+                    dcto = round(max(0.0, min(100.0, dcto)), 1)
+
+            skus_vistos.add(sku)
+            registros.append((
+                sku,
+                nombre,
+                normalizar_texto(nombre),
+                categoria,
+                plaza_codigo,
+                round(precio, 2),
+                dcto,
+                "excel",
+                "activo",
+                "aprobado",
+                None,
+                ts,
+                ts,
+            ))
+    finally:
+        wb.close()
+
+    if not registros:
+        raise ValueError("No se encontraron filas válidas en el Excel")
+
+    # Upsert preservando productos manuales si hubiera colisión improbable de SKU
+    conn.executemany(
+        """
+        INSERT INTO productos (
+            sku, nombre, nombre_normalizado, categoria, plaza_codigo,
+            precio_normal, descuento, origen, estado, revision_estado,
+            autor, creado_en, actualizado_en
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(sku) DO UPDATE SET
+            nombre = excluded.nombre,
+            nombre_normalizado = excluded.nombre_normalizado,
+            categoria = excluded.categoria,
+            plaza_codigo = excluded.plaza_codigo,
+            precio_normal = excluded.precio_normal,
+            descuento = excluded.descuento,
+            estado = 'activo',
+            actualizado_en = excluded.actualizado_en
+        WHERE productos.origen = 'excel'
+        """,
+        registros,
+    )
+
+    # Marcar como descontinuados los SKU de origen excel que ya no vienen
+    skus_existentes = {
+        r["sku"]
+        for r in conn.execute("SELECT sku FROM productos WHERE origen = 'excel' AND estado = 'activo'")
+    }
+    descontinuados = skus_existentes - skus_vistos
+    if descontinuados:
+        conn.executemany(
+            "UPDATE productos SET estado = 'descontinuado', actualizado_en = ? WHERE sku = ?",
+            [(ts, s) for s in descontinuados],
+        )
+
+    version_actual = int(get_config(conn, "catalogo_version", "0") or 0) + 1
+    set_config(conn, "catalogo_version", str(version_actual))
+    set_config(conn, "catalogo_actualizado_en", ts)
+    conn.commit()
+
+    productos_unicos = conn.execute(
+        "SELECT COUNT(DISTINCT nombre) AS total FROM productos WHERE estado = 'activo'"
+    ).fetchone()["total"]
+
+    return {
+        "total_skus": len(registros),
+        "descontinuados": len(descontinuados),
+        "productos_unicos": productos_unicos,
+        "version": version_actual,
+        "actualizado_en": ts,
+    }
+
+
+def obtener_catalogo(conn):
+    """Construye el catálogo agrupado por producto para la API pública de usuarios."""
+    filas = conn.execute(
+        """
+        SELECT sku, nombre, nombre_normalizado, categoria, plaza_codigo, precio_normal, descuento
+        FROM productos
+        WHERE estado = 'activo' AND revision_estado != 'rechazado'
+        ORDER BY nombre ASC, plaza_codigo ASC
+        """
+    ).fetchall()
+
+    productos_map = {}
+    categorias_set = set()
+
+    for f in filas:
+        clave = f"{f['nombre']}||{f['categoria']}"
+        categorias_set.add(f["categoria"])
+        if clave not in productos_map:
+            productos_map[clave] = {
+                "nombre": f["nombre"],
+                "nombre_normalizado": f["nombre_normalizado"],
+                "categoria": f["categoria"],
+                "plazas": [],
+            }
+        productos_map[clave]["plazas"].append({
+            "sku": f["sku"],
+            "plaza_codigo": f["plaza_codigo"],
+            "plaza": formatear_plaza(f["plaza_codigo"]),
+            "precio_normal": f["precio_normal"],
+            "descuento": f["descuento"],
+        })
+
+    return {
+        "version": int(get_config(conn, "catalogo_version", "0") or 0),
+        "actualizado_en": get_config(conn, "catalogo_actualizado_en", ""),
+        "campana": {
+            "activa": get_config(conn, "campana_activa", "true") == "true",
+            "nombre": get_config(conn, "campana_nombre", config.CAMPANA_NOMBRE_DEFAULT),
+            "fin": get_config(conn, "campana_fin", config.CAMPANA_FIN_DEFAULT),
+        },
+        "categorias": sorted(categorias_set),
+        "total_productos": len(productos_map),
+        "total_skus": len(filas),
+        "productos": list(productos_map.values()),
+    }
+
+
+def agregar_producto_manual(conn, nombre, categoria, plaza_codigo, precio_normal, descuento, autor):
+    """Agrega un producto manual visible al instante y en cola de revisión silenciosa."""
+    ts = ahora_iso()
+    sku = f"MAN-{uuid.uuid4().hex[:8].upper()}"
+    conn.execute(
+        """
+        INSERT INTO productos (
+            sku, nombre, nombre_normalizado, categoria, plaza_codigo,
+            precio_normal, descuento, origen, estado, revision_estado,
+            autor, creado_en, actualizado_en
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 'activo', 'pendiente', ?, ?, ?)
+        """,
+        (
+            sku,
+            nombre.strip(),
+            normalizar_texto(nombre),
+            categoria.strip() or "Otros",
+            plaza_codigo.strip() or "Única",
+            round(float(precio_normal), 2),
+            round(max(0.0, min(100.0, float(descuento))), 1),
+            autor,
+            ts,
+            ts,
+        ),
+    )
+    version_actual = int(get_config(conn, "catalogo_version", "0") or 0) + 1
+    set_config(conn, "catalogo_version", str(version_actual))
+    conn.commit()
+    return sku
+
+
+def listar_pendientes_revision(conn):
+    filas = conn.execute(
+        """
+        SELECT sku, nombre, categoria, plaza_codigo, precio_normal, descuento, autor, creado_en
+        FROM productos
+        WHERE origen = 'manual' AND estado = 'activo' AND revision_estado = 'pendiente'
+        ORDER BY creado_en DESC
+        """
+    ).fetchall()
+    return [
+        {**dict(f), "plaza": formatear_plaza(f["plaza_codigo"])}
+        for f in filas
+    ]
+
+
+def resolver_revision_manual(conn, sku, accion, datos=None):
+    """Aprueba, edita o rechaza un producto manual desde el panel admin."""
+    row = conn.execute(
+        "SELECT sku FROM productos WHERE sku = ? AND origen = 'manual'",
+        (sku,),
+    ).fetchone()
+    if not row:
+        return False
+
+    ts = ahora_iso()
+    if accion == "aprobar":
+        conn.execute(
+            "UPDATE productos SET revision_estado = 'aprobado', actualizado_en = ? WHERE sku = ?",
+            (ts, sku),
+        )
+    elif accion == "rechazar":
+        conn.execute(
+            "UPDATE productos SET estado = 'rechazado', revision_estado = 'rechazado', actualizado_en = ? WHERE sku = ?",
+            (ts, sku),
+        )
+    elif accion == "editar" and datos:
+        nombre = str(datos.get("nombre") or "").strip()
+        categoria = str(datos.get("categoria") or "Otros").strip()
+        plaza_codigo = str(datos.get("plaza_codigo") or "Única").strip()
+        precio = float(datos.get("precio_normal"))
+        dcto = round(max(0.0, min(100.0, float(datos.get("descuento") or 0))), 1)
+        conn.execute(
+            """
+            UPDATE productos
+            SET nombre = ?, nombre_normalizado = ?, categoria = ?, plaza_codigo = ?,
+                precio_normal = ?, descuento = ?, revision_estado = 'aprobado', actualizado_en = ?
+            WHERE sku = ?
+            """,
+            (nombre, normalizar_texto(nombre), categoria, plaza_codigo, round(precio, 2), dcto, ts, sku),
+        )
+    else:
+        return False
+
+    version_actual = int(get_config(conn, "catalogo_version", "0") or 0) + 1
+    set_config(conn, "catalogo_version", str(version_actual))
+    conn.commit()
+    return True
+
+
+def exportar_catalogo_excel_bytes(conn):
+    """Genera un archivo .xlsx en memoria con todos los SKUs activos."""
+    from io import BytesIO
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Catálogo Cannon"
+    ws.append(["SKU", "Producto", "Categoría", "Plaza", "Precio Normal", "Descuento (%)", "Origen"])
+
+    filas = conn.execute(
+        """
+        SELECT sku, nombre, categoria, plaza_codigo, precio_normal, descuento, origen
+        FROM productos
+        WHERE estado = 'activo' AND revision_estado != 'rechazado'
+        ORDER BY categoria ASC, nombre ASC, plaza_codigo ASC
+        """
+    ).fetchall()
+
+    for f in filas:
+        ws.append([
+            f["sku"],
+            f["nombre"],
+            f["categoria"],
+            f["plaza_codigo"],
+            f["precio_normal"],
+            f["descuento"],
+            f["origen"],
+        ])
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf.getvalue()
