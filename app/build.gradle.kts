@@ -1,16 +1,6 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
 }
-
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) {
-        file.inputStream().use { load(it) }
-    }
-}
-val azureSyncDefaultUrl = (localProperties.getProperty("cannon.azure.sync.url") ?: "").replace("\"", "\\\"")
 
 android {
     namespace = "com.example.cannon"
@@ -24,10 +14,10 @@ android {
         applicationId = "com.example.cannon"
         minSdk = 23
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.4"
+        versionCode = 7
+        versionName = "2.5"
 
-        buildConfigField("String", "DEFAULT_AZURE_URL", "\"$azureSyncDefaultUrl\"")
+        buildConfigField("String", "CANNON_API_BASE_URL", "\"https://c.spirifly.app\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

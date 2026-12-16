@@ -49,6 +49,21 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvItemSkus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:clickable="true"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:maxLines="2"
+            android:text="SKU: -"
+            android:textColor="@color/cannon_navy"
+            android:textSize="11.5sp"
+            android:visibility="gone" />
+
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/chipGroupItemPlazas"
             android:layout_width="match_parent"

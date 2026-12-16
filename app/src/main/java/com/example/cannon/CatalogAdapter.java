@@ -1,11 +1,14 @@
 package com.example.cannon;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
@@ -86,6 +89,26 @@ public class CatalogAdapter extends RecyclerView.Adapter<CatalogAdapter.ViewHold
         ProductoItem item = listaFiltrada.get(position);
         holder.tvNombre.setText(item.getNombre());
 
+        String skusRaw = item.getSkusBusqueda() != null ? item.getSkusBusqueda().trim() : "";
+        if (!skusRaw.isEmpty()) {
+            String[] tokens = skusRaw.split("\\s+");
+            String primerSku = tokens[0];
+            String resumenSkus = String.join(" · ", tokens);
+            holder.tvSkus.setVisibility(View.VISIBLE);
+            holder.tvSkus.setText("SKU: " + resumenSkus);
+            holder.tvSkus.setOnClickListener(v -> {
+                Context ctx = v.getContext();
+                ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("SKU Cannon", primerSku));
+                    Toast.makeText(ctx, "SKU copiado: " + primerSku, Toast.LENGTH_SHORT).show();
+                }
+            });
+        } else {
+            holder.tvSkus.setVisibility(View.GONE);
+            holder.tvSkus.setOnClickListener(null);
+        }
+
         if (item.getDescuento() > 0) {
             holder.tvDescuento.setVisibility(View.VISIBLE);
             holder.tvDescuento.setText(String.format(Locale.getDefault(), "-%.0f%%", item.getDescuento()));
@@ -136,7 +159,7 @@ public class CatalogAdapter extends RecyclerView.Adapter<CatalogAdapter.ViewHold
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView tvNombre, tvDescuento, tvPlazas;
+        TextView tvNombre, tvDescuento, tvPlazas, tvSkus;
         ChipGroup chipGroupPlazas;
         MaterialButton btnCotizar, btnEditar;
 
@@ -145,6 +168,7 @@ public class CatalogAdapter extends RecyclerView.Adapter<CatalogAdapter.ViewHold
             tvNombre = itemView.findViewById(R.id.tvItemNombre);
             tvDescuento = itemView.findViewById(R.id.tvItemDescuento);
             tvPlazas = itemView.findViewById(R.id.tvItemPlazas);
+            tvSkus = itemView.findViewById(R.id.tvItemSkus);
             chipGroupPlazas = itemView.findViewById(R.id.chipGroupItemPlazas);
             btnCotizar = itemView.findViewById(R.id.btnItemCotizar);
             btnEditar = itemView.findViewById(R.id.btnItemEditar);

@@ -1,12 +1,18 @@
 package com.example.cannon;
 
+import android.app.DatePickerDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
@@ -16,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -32,11 +39,18 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.journeyapps.barcodescanner.ScanContract;
 import com.journeyapps.barcodescanner.ScanOptions;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -51,17 +65,34 @@ public class MainActivity extends AppCompatActivity {
 
     // Capas modulares de Datos, Red y Negocio
     private CatalogRepository repository;
-    private AzureSyncManager syncManager;
+    private CannonApiSyncManager syncManager;
     private CannonWebClient webClient;
 
     // Vistas principales
-    private View layoutHeader, scrollCotizador, layoutCatalogo;
+    private View layoutHeader, scrollCotizador, layoutCatalogo, layoutAdmin;
     private TextView tvHeaderSubtitulo, tvEstadoNube;
     private BottomNavigationView bottomNavigation;
     private ExtendedFloatingActionButton fabAgregarProducto;
     private MaterialButton btnSincronizarNube;
     private MaterialButton btnEscanearSku, btnEscanearSkuCatalogo;
     private TextInputEditText pendingDialogSkuTarget = null;
+
+    // Vistas Admin
+    private MaterialSwitch switchAdminCampanaFecha;
+    private TextInputLayout tilAdminCampNombre, tilAdminCampFin;
+    private TextInputEditText etAdminCampNombre, etAdminCampFin, etAdminNuevaClave;
+    private MaterialButton btnAdminRefrescar, btnAdminGuardarCampana, btnAdminSubirExcel, btnAdminRotarClave;
+    private TextView tvAdminRevisionTitulo, tvAdminWebResumen, tvAdminClaveActual;
+    private LinearLayout layoutAdminRevisionList, layoutAdminSesionesList;
+
+    private final ActivityResultLauncher<String[]> excelPickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),
+            uri -> {
+                if (uri != null) {
+                    subirExcelDesdeUri(uri);
+                }
+            }
+    );
 
     // Lanzador del Escáner de Códigos de Barras / QR con Cámara
     private final ActivityResultLauncher<ScanOptions> barcodeLauncher = registerForActivityResult(
@@ -99,7 +130,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout layoutComparativaWeb, layoutAccionesWeb;
     private TextView tvEstadoWeb, tvNombreWeb, tvCompSistemaFinal, tvCompSistemaDcto, tvCompSistemaNormal;
     private TextView tvCompWebFinal, tvCompWebDcto, tvCompWebNormal, tvCompDiferencia;
-    private MaterialButton btnUsarDescuentoWeb, btnGuardarDescuentoWeb, btnVerEnWeb, btnRegistrarSkuDesdeWeb;
+    private MaterialButton btnUsarDescuentoWeb, btnGuardarDescuentoWeb, btnVerEnWeb, btnRegistrarSkuDesdeWeb, btnConsultarWebManual;
 
     // Vistas Catálogo
     private RecyclerView rvCatalogo;
@@ -127,7 +158,7 @@ public class MainActivity extends AppCompatActivity {
 
         // Inicializar módulos de arquitectura
         repository = new CatalogRepository(this);
-        syncManager = new AzureSyncManager(this);
+        syncManager = new CannonApiSyncManager(this);
         webClient = new CannonWebClient();
 
         inicializarVistas();
@@ -137,8 +168,17 @@ public class MainActivity extends AppCompatActivity {
         configurarCatalogo();
         configurarFiltroCategorias();
 
-        // Si ya hay URL configurada, sincronización silenciosa de inicio
-        if (syncManager.tieneUrlConfigurada()) {
+        // Si ya hay sesión iniciada en Cannon Web, sincronización silenciosa de inicio y verificar rol
+        if (syncManager.tieneSesion()) {
+            syncManager.verificarRolActual(new CannonApiSyncManager.JsonCallback() {
+                @Override
+                public void onSuccess(JSONObject data) {
+                    actualizarVisibilidadAdmin();
+                }
+
+                @Override
+                public void onError(String detalle) { }
+            });
             ejecutarSincronizacion(true);
         }
     }
@@ -147,6 +187,7 @@ public class MainActivity extends AppCompatActivity {
         layoutHeader = findViewById(R.id.layoutHeader);
         scrollCotizador = findViewById(R.id.scrollCotizador);
         layoutCatalogo = findViewById(R.id.layoutCatalogo);
+        layoutAdmin = findViewById(R.id.layoutAdmin);
         tvHeaderSubtitulo = findViewById(R.id.tvHeaderSubtitulo);
         bottomNavigation = findViewById(R.id.bottomNavigation);
         fabAgregarProducto = findViewById(R.id.fabAgregarProducto);
@@ -159,6 +200,9 @@ public class MainActivity extends AppCompatActivity {
         tvResumenProducto = findViewById(R.id.tvResumenProducto);
         tvResumenPlaza = findViewById(R.id.tvResumenPlaza);
         tvResumenSku = findViewById(R.id.tvResumenSku);
+        if (tvResumenSku != null) {
+            tvResumenSku.setOnClickListener(v -> copiarSkuAlPortapapeles(skuActivo));
+        }
         tvPrecioBase = findViewById(R.id.tvPrecioBase);
         tvBadgeDescuento = findViewById(R.id.tvBadgeDescuento);
         tvAhorro = findViewById(R.id.tvAhorro);
@@ -186,6 +230,28 @@ public class MainActivity extends AppCompatActivity {
         btnGuardarDescuentoWeb = findViewById(R.id.btnGuardarDescuentoWeb);
         btnVerEnWeb = findViewById(R.id.btnVerEnWeb);
         btnRegistrarSkuDesdeWeb = findViewById(R.id.btnRegistrarSkuDesdeWeb);
+        btnConsultarWebManual = findViewById(R.id.btnConsultarWebManual);
+        if (btnConsultarWebManual != null) {
+            btnConsultarWebManual.setOnClickListener(v -> consultarWebEnVivo(true));
+        }
+
+        // Panel Admin
+        switchAdminCampanaFecha = findViewById(R.id.switchAdminCampanaFecha);
+        tilAdminCampNombre = findViewById(R.id.tilAdminCampNombre);
+        tilAdminCampFin = findViewById(R.id.tilAdminCampFin);
+        etAdminCampNombre = findViewById(R.id.etAdminCampNombre);
+        etAdminCampFin = findViewById(R.id.etAdminCampFin);
+        etAdminNuevaClave = findViewById(R.id.etAdminNuevaClave);
+        btnAdminRefrescar = findViewById(R.id.btnAdminRefrescar);
+        btnAdminGuardarCampana = findViewById(R.id.btnAdminGuardarCampana);
+        btnAdminSubirExcel = findViewById(R.id.btnAdminSubirExcel);
+        btnAdminRotarClave = findViewById(R.id.btnAdminRotarClave);
+        tvAdminRevisionTitulo = findViewById(R.id.tvAdminRevisionTitulo);
+        tvAdminWebResumen = findViewById(R.id.tvAdminWebResumen);
+        tvAdminClaveActual = findViewById(R.id.tvAdminClaveActual);
+        layoutAdminRevisionList = findViewById(R.id.layoutAdminRevisionList);
+        layoutAdminSesionesList = findViewById(R.id.layoutAdminSesionesList);
+        configurarPanelAdmin();
 
         // Catálogo
         rvCatalogo = findViewById(R.id.rvCatalogo);
@@ -196,9 +262,12 @@ public class MainActivity extends AppCompatActivity {
 
         btnSincronizarNube.setOnClickListener(v -> ejecutarSincronizacion(false));
         btnSincronizarNube.setOnLongClickListener(v -> {
-            mostrarDialogoConfigurarUrlNube();
+            mostrarDialogoLoginCannonWeb();
             return true;
         });
+        if (tvEstadoWeb != null) {
+            tvEstadoWeb.setOnClickListener(v -> consultarWebEnVivo(true));
+        }
         actualizarEstadoNubeVisual();
 
         // Botones de Escaneo de SKU con Cámara
@@ -237,24 +306,47 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void configurarNavegacion() {
+        actualizarVisibilidadAdmin();
         bottomNavigation.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             if (id == R.id.nav_calculator) {
                 scrollCotizador.setVisibility(View.VISIBLE);
                 layoutCatalogo.setVisibility(View.GONE);
+                if (layoutAdmin != null) layoutAdmin.setVisibility(View.GONE);
                 fabAgregarProducto.setVisibility(View.GONE);
                 tvHeaderSubtitulo.setText("Cotizador Comercial");
                 return true;
             } else if (id == R.id.nav_catalog) {
                 scrollCotizador.setVisibility(View.GONE);
                 layoutCatalogo.setVisibility(View.VISIBLE);
+                if (layoutAdmin != null) layoutAdmin.setVisibility(View.GONE);
                 fabAgregarProducto.setVisibility(View.VISIBLE);
                 tvHeaderSubtitulo.setText("Catálogo de Productos");
                 actualizarListaCatalogo();
                 return true;
+            } else if (id == R.id.nav_admin) {
+                scrollCotizador.setVisibility(View.GONE);
+                layoutCatalogo.setVisibility(View.GONE);
+                if (layoutAdmin != null) layoutAdmin.setVisibility(View.VISIBLE);
+                fabAgregarProducto.setVisibility(View.GONE);
+                tvHeaderSubtitulo.setText("Panel Administrador");
+                cargarPanelAdmin();
+                return true;
             }
             return false;
         });
+    }
+
+    private void actualizarVisibilidadAdmin() {
+        if (bottomNavigation == null || syncManager == null) return;
+        MenuItem adminItem = bottomNavigation.getMenu().findItem(R.id.nav_admin);
+        if (adminItem != null) {
+            boolean esAdmin = syncManager.esAdmin();
+            adminItem.setVisible(esAdmin);
+            if (!esAdmin && bottomNavigation.getSelectedItemId() == R.id.nav_admin) {
+                bottomNavigation.setSelectedItemId(R.id.nav_calculator);
+            }
+        }
     }
 
     private void configurarCotizador() {
@@ -572,11 +664,21 @@ public class MainActivity extends AppCompatActivity {
         aplicarDescuentoRapido(desc);
     }
 
+    private void copiarSkuAlPortapapeles(String sku) {
+        if (sku == null || sku.trim().isEmpty()) return;
+        String limpio = sku.trim();
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("SKU Cannon", limpio));
+            Toast.makeText(this, "SKU copiado: " + limpio, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void actualizarResumenSkuYManual() {
         if (tvResumenSku == null) return;
         StringBuilder sb = new StringBuilder();
         if (skuActivo != null && !skuActivo.isEmpty()) {
-            sb.append("SKU: ").append(skuActivo);
+            sb.append("SKU: ").append(skuActivo).append("  ·  Copiar");
         }
         if (modoSoloWeb) {
             if (sb.length() > 0) sb.append(" • ");
@@ -594,6 +696,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void consultarWebParaSeleccionActual() {
+        consultarWebEnVivo(false);
+    }
+
+    private void consultarWebEnVivo(boolean forzar) {
         if (layoutComparativaWeb == null || webClient == null) return;
         if (productoSeleccionado == null || productoSeleccionado.isEmpty()) {
             layoutComparativaWeb.setVisibility(View.GONE);
@@ -603,13 +709,6 @@ public class MainActivity extends AppCompatActivity {
         final long seq = ++consultaWebSeq;
         ultimaInfoWeb = null;
         layoutComparativaWeb.setVisibility(View.VISIBLE);
-        tvEstadoWeb.setText("Consultando en vivo...");
-        tvNombreWeb.setVisibility(View.GONE);
-        tvCompWebFinal.setText("...");
-        tvCompWebDcto.setText("-");
-        tvCompWebNormal.setText("Normal: -");
-        tvCompDiferencia.setVisibility(View.GONE);
-        layoutAccionesWeb.setVisibility(View.GONE);
         if (btnRegistrarSkuDesdeWeb != null) {
             btnRegistrarSkuDesdeWeb.setVisibility(modoSoloWeb ? View.VISIBLE : View.GONE);
         }
@@ -617,6 +716,36 @@ public class MainActivity extends AppCompatActivity {
         final String skuConsulta = skuActivo;
         final String nombreConsulta = modoSoloWeb ? "" : productoSeleccionado;
         final String plazaConsulta = plazaSeleccionada;
+
+        if (!forzar && !syncManager.debeConsultarWebAutomaticamente(skuConsulta, !modoSoloWeb)) {
+            CannonApiSyncManager.CampanaInfo camp = syncManager.getCampanaInfo();
+            String etiquetaVigencia;
+            if (camp.estaVigenteHoy()) {
+                etiquetaVigencia = "Campaña vigente hasta " + camp.fin;
+            } else {
+                etiquetaVigencia = "Formato Lunes a Jueves";
+            }
+            tvEstadoWeb.setText(etiquetaVigencia);
+            tvNombreWeb.setVisibility(View.GONE);
+            CotizadorEngine.Resultado resLocal = CotizadorEngine.calcular(precioSeleccionado, obtenerDescuentoActualInput());
+            tvCompWebFinal.setText(CotizadorEngine.formatearMoneda(resLocal.getPrecioFinal()));
+            tvCompWebDcto.setText(String.format(Locale.getDefault(), "-%.0f%% (BD)", resLocal.getPorcentajeDescuento()));
+            tvCompWebNormal.setText("Normal: " + CotizadorEngine.formatearMoneda(resLocal.getPrecioBase()));
+            tvCompDiferencia.setVisibility(View.VISIBLE);
+            tvCompDiferencia.setText("Precio oficial sincronizado (sin consulta web)");
+            layoutAccionesWeb.setVisibility(View.GONE);
+            if (btnConsultarWebManual != null) btnConsultarWebManual.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        if (btnConsultarWebManual != null) btnConsultarWebManual.setVisibility(View.GONE);
+        tvEstadoWeb.setText("Consultando en vivo...");
+        tvNombreWeb.setVisibility(View.GONE);
+        tvCompWebFinal.setText("...");
+        tvCompWebDcto.setText("-");
+        tvCompWebNormal.setText("Normal: -");
+        tvCompDiferencia.setVisibility(View.GONE);
+        layoutAccionesWeb.setVisibility(View.GONE);
 
         webClient.consultarProducto(skuConsulta, nombreConsulta, plazaConsulta, new CannonWebClient.WebCallback() {
             @Override
@@ -629,6 +758,7 @@ public class MainActivity extends AppCompatActivity {
             public void onResultado(CannonWebClient.WebProductInfo info) {
                 if (seq != consultaWebSeq) return;
                 ultimaInfoWeb = info;
+                syncManager.registrarValidacionWebHoy(skuConsulta.isEmpty() ? info.sku : skuConsulta);
                 String hora = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
                 tvEstadoWeb.setText((info.coincidenciaExactaSku ? "SKU Exacto" : "Por Nombre") + " · " + hora);
                 if (!info.nombreWeb.isEmpty()) {
@@ -1028,6 +1158,12 @@ public class MainActivity extends AppCompatActivity {
             }
 
             repository.guardarProductoCompleto(esEdicion ? productoAEditar : null, nombreNuevo, dcto, entradas);
+            if (!esEdicion && syncManager.tieneSesion()) {
+                for (CatalogRepository.PlazaEntrada ent : entradas) {
+                    double dctoEnt = ent.descuento != null ? ent.descuento : dcto;
+                    syncManager.subirProductoManual(nombreNuevo, "Otros", ent.plaza, ent.precio, dctoEnt, null);
+                }
+            }
             actualizarAdaptadorProductos();
             actualizarListaCatalogo();
 
@@ -1227,37 +1363,41 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void actualizarEstadoNubeVisual() {
+        actualizarVisibilidadAdmin();
         if (tvEstadoNube == null) return;
         String ultimaSync = syncManager.getUltimaSincronizacion();
 
-        if (syncManager.tieneUrlConfigurada()) {
+        if (syncManager.tieneSesion()) {
             tvEstadoNube.setVisibility(View.VISIBLE);
+            String alias = syncManager.getAlias();
+            String prefijo = alias.isEmpty() ? "● Cannon Web" : ("● " + alias);
             if (!ultimaSync.isEmpty()) {
-                tvEstadoNube.setText("● Azure · " + ultimaSync);
+                tvEstadoNube.setText(prefijo + " · " + ultimaSync);
             } else {
-                tvEstadoNube.setText("● Azure conectada");
+                tvEstadoNube.setText(prefijo + " conectado");
             }
         } else {
-            tvEstadoNube.setVisibility(View.GONE);
+            tvEstadoNube.setVisibility(View.VISIBLE);
+            tvEstadoNube.setText("○ Sin sesión · Toca Sincronizar");
         }
     }
 
     private void ejecutarSincronizacion(boolean silencioso) {
-        if (!syncManager.tieneUrlConfigurada()) {
+        if (!syncManager.tieneSesion()) {
             if (!silencioso) {
-                mostrarDialogoConfigurarUrlNube();
+                mostrarDialogoLoginCannonWeb();
             }
             return;
         }
 
-        syncManager.sincronizar(new AzureSyncManager.SyncCallback() {
+        syncManager.sincronizar(new CannonApiSyncManager.SyncCallback() {
             @Override
             public void onIniciando() {
                 btnSincronizarNube.setEnabled(false);
                 btnSincronizarNube.setText("Conectando...");
                 if (tvEstadoNube != null) {
                     tvEstadoNube.setVisibility(View.VISIBLE);
-                    tvEstadoNube.setText("Conectando con Azure...");
+                    tvEstadoNube.setText("Sincronizando con Cannon Web...");
                 }
             }
 
@@ -1267,6 +1407,7 @@ public class MainActivity extends AppCompatActivity {
                     HashMap<String, Double> descuentos,
                     HashMap<String, HashMap<String, Double>> descuentosPorPlaza,
                     HashMap<String, ExcelCatalogParser.SkuInfo> skuMap,
+                    CannonApiSyncManager.CampanaInfo campana,
                     String horaSync) {
                 btnSincronizarNube.setEnabled(true);
                 btnSincronizarNube.setText("Sincronizar");
@@ -1281,7 +1422,25 @@ public class MainActivity extends AppCompatActivity {
 
                 actualizarEstadoNubeVisual();
                 int totalSkus = (skuMap != null) ? skuMap.size() : repository.totalSkus();
-                Toast.makeText(MainActivity.this, "✅ Catálogo sincronizado desde Azure (" + precios.size() + " productos, " + totalSkus + " SKUs)", Toast.LENGTH_LONG).show();
+                String extraCamp = (campana != null && campana.estaVigenteHoy())
+                        ? (" · Campaña hasta " + campana.fin)
+                        : "";
+                Toast.makeText(
+                        MainActivity.this,
+                        "✅ Catálogo sincronizado (" + precios.size() + " productos, " + totalSkus + " SKUs" + extraCamp + ")",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+
+            @Override
+            public void onSesionRequerida(String motivo) {
+                btnSincronizarNube.setEnabled(true);
+                btnSincronizarNube.setText("Sincronizar");
+                actualizarEstadoNubeVisual();
+                if (!silencioso) {
+                    Toast.makeText(MainActivity.this, motivo, Toast.LENGTH_SHORT).show();
+                    mostrarDialogoLoginCannonWeb();
+                }
             }
 
             @Override
@@ -1294,7 +1453,7 @@ public class MainActivity extends AppCompatActivity {
                         tvEstadoNube.setText("Sin conexión · Catálogo local");
                     }
                     if (!silencioso) {
-                        Toast.makeText(MainActivity.this, "⚠️ Sin conexión a Azure. Usando catálogo local.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, "⚠️ Sin conexión con Cannon Web. Usando catálogo local.", Toast.LENGTH_LONG).show();
                     }
                 } else {
                     if (tvEstadoNube != null) {
@@ -1306,38 +1465,51 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void mostrarDialogoConfigurarUrlNube() {
-        String urlActual = syncManager.getUrlConfigurada();
+    private void mostrarDialogoLoginCannonWeb() {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
 
-        final TextInputEditText input = new TextInputEditText(this);
-        input.setHint("https://<tu-cuenta>.blob.core.windows.net/catalogo/Precios_Cyber_Day.xlsx");
-        input.setText(urlActual);
+        final TextInputEditText inputAlias = new TextInputEditText(this);
+        inputAlias.setHint("Tu nombre / alias (ej. Sebastián)");
+        inputAlias.setText(syncManager.getAlias());
+        container.addView(inputAlias);
 
-        FrameLayout container = new FrameLayout(this);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-        );
-        params.leftMargin = (int) (20 * getResources().getDisplayMetrics().density);
-        params.rightMargin = (int) (20 * getResources().getDisplayMetrics().density);
-        input.setLayoutParams(params);
-        container.addView(input);
+        final TextInputEditText inputClave = new TextInputEditText(this);
+        inputClave.setHint("Clave compartida de Cannon Web");
+        inputClave.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        container.addView(inputClave);
 
         new AlertDialog.Builder(this)
-                .setTitle("☁️ Conexión Microsoft Azure")
-                .setMessage("Ingresa la URL del archivo Excel (.xlsx) oficial en Azure Blob Storage:")
+                .setTitle("🌐 Conectar a Cannon Web")
+                .setMessage("Inicia sesión en " + syncManager.getBaseUrl() + " para compartir el mismo catálogo y precios:")
                 .setView(container)
-                .setPositiveButton("Guardar y Sincronizar", (d, w) -> {
-                    String nuevaUrl = input.getText() != null ? input.getText().toString().trim() : "";
-                    if (!nuevaUrl.isEmpty()) {
-                        if (!nuevaUrl.toLowerCase().startsWith("https://")) {
-                            Toast.makeText(this, "Seguridad: La URL debe comenzar con https://", Toast.LENGTH_LONG).show();
-                            return;
+                .setPositiveButton("Conectar y Sincronizar", (d, w) -> {
+                    String alias = inputAlias.getText() != null ? inputAlias.getText().toString().trim() : "";
+                    String clave = inputClave.getText() != null ? inputClave.getText().toString().trim() : "";
+                    syncManager.login(alias, clave, new CannonApiSyncManager.LoginCallback() {
+                        @Override
+                        public void onIniciando() {
+                            btnSincronizarNube.setEnabled(false);
+                            btnSincronizarNube.setText("Ingresando...");
                         }
-                        syncManager.guardarUrl(nuevaUrl);
-                        actualizarEstadoNubeVisual();
-                        ejecutarSincronizacion(false);
-                    }
+
+                        @Override
+                        public void onSuccess(String aliasOk, String rol) {
+                            btnSincronizarNube.setEnabled(true);
+                            btnSincronizarNube.setText("Sincronizar");
+                            actualizarEstadoNubeVisual();
+                            ejecutarSincronizacion(false);
+                        }
+
+                        @Override
+                        public void onError(String mensajeError, boolean esErrorConexion) {
+                            btnSincronizarNube.setEnabled(true);
+                            btnSincronizarNube.setText("Sincronizar");
+                            Toast.makeText(MainActivity.this, mensajeError, Toast.LENGTH_LONG).show();
+                        }
+                    });
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -1418,6 +1590,346 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
             }
+        }
+    }
+
+    private void configurarPanelAdmin() {
+        if (switchAdminCampanaFecha != null) {
+            switchAdminCampanaFecha.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (tilAdminCampNombre != null) tilAdminCampNombre.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+                if (tilAdminCampFin != null) tilAdminCampFin.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+            });
+        }
+        if (etAdminCampFin != null) {
+            etAdminCampFin.setOnClickListener(v -> {
+                Calendar cal = Calendar.getInstance();
+                String actual = etAdminCampFin.getText() != null ? etAdminCampFin.getText().toString().trim() : "";
+                if (actual.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                    try {
+                        String[] p = actual.split("-");
+                        cal.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
+                    } catch (Exception ignored) {}
+                }
+                new DatePickerDialog(
+                        this,
+                        (picker, y, m, d) -> etAdminCampFin.setText(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)),
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH),
+                        cal.get(Calendar.DAY_OF_MONTH)
+                ).show();
+            });
+        }
+        if (btnAdminRefrescar != null) {
+            btnAdminRefrescar.setOnClickListener(v -> cargarPanelAdmin());
+        }
+        if (btnAdminGuardarCampana != null) {
+            btnAdminGuardarCampana.setOnClickListener(v -> {
+                boolean activa = switchAdminCampanaFecha != null && switchAdminCampanaFecha.isChecked();
+                String nombre = (etAdminCampNombre != null && etAdminCampNombre.getText() != null)
+                        ? etAdminCampNombre.getText().toString().trim() : "";
+                String fin = (etAdminCampFin != null && etAdminCampFin.getText() != null)
+                        ? etAdminCampFin.getText().toString().trim() : "";
+                if (activa && fin.isEmpty()) {
+                    Toast.makeText(this, "Selecciona una fecha de término para la campaña", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                btnAdminGuardarCampana.setEnabled(false);
+                syncManager.guardarCampanaAdmin(activa, nombre, activa ? fin : "", new CannonApiSyncManager.JsonCallback() {
+                    @Override
+                    public void onSuccess(JSONObject data) {
+                        btnAdminGuardarCampana.setEnabled(true);
+                        Toast.makeText(
+                                MainActivity.this,
+                                activa ? ("✅ Campaña guardada hasta " + fin) : "✅ Formato Lunes a Jueves activado",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                        ejecutarSincronizacion(true);
+                    }
+
+                    @Override
+                    public void onError(String detalle) {
+                        btnAdminGuardarCampana.setEnabled(true);
+                        Toast.makeText(MainActivity.this, "Error: " + detalle, Toast.LENGTH_LONG).show();
+                    }
+                });
+            });
+        }
+        if (btnAdminSubirExcel != null) {
+            btnAdminSubirExcel.setOnClickListener(v -> excelPickerLauncher.launch(new String[]{
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-excel",
+                    "*/*"
+            }));
+        }
+        if (btnAdminRotarClave != null) {
+            btnAdminRotarClave.setOnClickListener(v -> {
+                String nueva = (etAdminNuevaClave != null && etAdminNuevaClave.getText() != null)
+                        ? etAdminNuevaClave.getText().toString().trim() : "";
+                if (nueva.length() < 4) {
+                    Toast.makeText(this, "La clave debe tener al menos 4 caracteres", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("¿Cambiar clave compartida?")
+                        .setMessage("Se cerrarán todas las sesiones de usuarios actuales.")
+                        .setPositiveButton("Cambiar", (d, w) -> syncManager.rotarClaveAdmin(nueva, new CannonApiSyncManager.JsonCallback() {
+                            @Override
+                            public void onSuccess(JSONObject data) {
+                                if (etAdminNuevaClave != null) etAdminNuevaClave.setText("");
+                                Toast.makeText(MainActivity.this, "✅ Clave cambiada. Sesiones cerradas: " + data.optInt("sesiones_cerradas", 0), Toast.LENGTH_LONG).show();
+                                cargarPanelAdmin();
+                            }
+
+                            @Override
+                            public void onError(String detalle) {
+                                Toast.makeText(MainActivity.this, "Error: " + detalle, Toast.LENGTH_LONG).show();
+                            }
+                        }))
+                        .setNegativeButton("Cancelar", null)
+                        .show();
+            });
+        }
+    }
+
+    private void cargarPanelAdmin() {
+        if (!syncManager.esAdmin()) return;
+
+        syncManager.obtenerCampanaAdmin(new CannonApiSyncManager.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject data) {
+                boolean activa = data.optBoolean("campana_activa", false);
+                String nombre = data.optString("campana_nombre", "");
+                String fin = data.optString("campana_fin", "");
+                if (switchAdminCampanaFecha != null) switchAdminCampanaFecha.setChecked(activa);
+                if (etAdminCampNombre != null) etAdminCampNombre.setText(nombre);
+                if (etAdminCampFin != null) etAdminCampFin.setText(fin);
+                if (tilAdminCampNombre != null) tilAdminCampNombre.setVisibility(activa ? View.VISIBLE : View.GONE);
+                if (tilAdminCampFin != null) tilAdminCampFin.setVisibility(activa ? View.VISIBLE : View.GONE);
+            }
+
+            @Override
+            public void onError(String detalle) { }
+        });
+
+        syncManager.listarRevisionAdmin(new CannonApiSyncManager.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject data) {
+                renderizarPendientesRevision(data.optJSONArray("pendientes"));
+            }
+
+            @Override
+            public void onError(String detalle) { }
+        });
+
+        syncManager.listarSesionesAdmin(new CannonApiSyncManager.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject data) {
+                renderizarSesionesAdmin(data.optJSONArray("sesiones"));
+            }
+
+            @Override
+            public void onError(String detalle) { }
+        });
+
+        syncManager.obtenerHistorialWebAdmin(new CannonApiSyncManager.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject data) {
+                if (tvAdminWebResumen != null) {
+                    int total = data.optInt("total_guardados", 0);
+                    JSONArray hist = data.optJSONArray("historial");
+                    int cambios = hist != null ? hist.length() : 0;
+                    tvAdminWebResumen.setText("Precios web en caché SQLite: " + total + " SKUs · Últimos cambios: " + cambios);
+                }
+            }
+
+            @Override
+            public void onError(String detalle) { }
+        });
+
+        syncManager.obtenerClaveActualAdmin(new CannonApiSyncManager.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject data) {
+                if (tvAdminClaveActual != null) {
+                    String clave = data.optString("clave_actual", "");
+                    if (!clave.isEmpty()) {
+                        tvAdminClaveActual.setText("Clave actual de usuarios: " + clave);
+                    } else {
+                        tvAdminClaveActual.setText("Clave actual: inicial del servidor (cámbiala una vez para verla aquí)");
+                    }
+                }
+            }
+
+            @Override
+            public void onError(String detalle) { }
+        });
+    }
+
+    private void renderizarPendientesRevision(JSONArray pendientes) {
+        if (layoutAdminRevisionList == null) return;
+        layoutAdminRevisionList.removeAllViews();
+        int total = pendientes != null ? pendientes.length() : 0;
+        if (tvAdminRevisionTitulo != null) {
+            tvAdminRevisionTitulo.setText("Productos manuales por revisar (" + total + ")");
+        }
+        if (total == 0) {
+            TextView tv = new TextView(this);
+            tv.setText("No hay productos manuales pendientes.");
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tv.setTextSize(12.5f);
+            layoutAdminRevisionList.addView(tv);
+            return;
+        }
+        for (int i = 0; i < pendientes.length(); i++) {
+            JSONObject item = pendientes.optJSONObject(i);
+            if (item == null) continue;
+            String sku = item.optString("sku", "");
+            String nombre = item.optString("nombre", "");
+            String plaza = item.optString("plaza_codigo", "");
+            double precio = item.optDouble("precio_normal", 0);
+            double dcto = item.optDouble("descuento", 0);
+            String autor = item.optString("autor", "");
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, 10, 0, 10);
+
+            TextView tv = new TextView(this);
+            tv.setText(nombre + " (" + plaza + ") · " + CotizadorEngine.formatearMoneda(precio) + " (-" + Math.round(dcto) + "%)\nAgregado por: " + autor);
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            tv.setTextSize(12.5f);
+            row.addView(tv);
+
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            btns.setPadding(0, 6, 0, 0);
+
+            MaterialButton btnOk = new MaterialButton(this);
+            btnOk.setText("Aprobar");
+            btnOk.setTextSize(11.5f);
+            btnOk.setOnClickListener(v -> resolverRevision(sku, "aprobar"));
+
+            MaterialButton btnNo = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            btnNo.setText("Rechazar");
+            btnNo.setTextSize(11.5f);
+            btnNo.setTextColor(ContextCompat.getColor(this, R.color.cannon_red));
+            btnNo.setOnClickListener(v -> resolverRevision(sku, "rechazar"));
+
+            btns.addView(btnOk);
+            btns.addView(btnNo);
+            row.addView(btns);
+            layoutAdminRevisionList.addView(row);
+        }
+    }
+
+    private void resolverRevision(String sku, String accion) {
+        syncManager.resolverRevisionAdmin(sku, accion, new CannonApiSyncManager.JsonCallback() {
+            @Override
+            public void onSuccess(JSONObject data) {
+                Toast.makeText(MainActivity.this, "Producto " + accion + "do", Toast.LENGTH_SHORT).show();
+                cargarPanelAdmin();
+                ejecutarSincronizacion(true);
+            }
+
+            @Override
+            public void onError(String detalle) {
+                Toast.makeText(MainActivity.this, "Error: " + detalle, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void renderizarSesionesAdmin(JSONArray sesiones) {
+        if (layoutAdminSesionesList == null) return;
+        layoutAdminSesionesList.removeAllViews();
+        int total = sesiones != null ? sesiones.length() : 0;
+        if (total == 0) {
+            TextView tv = new TextView(this);
+            tv.setText("No hay sesiones activas.");
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tv.setTextSize(12.5f);
+            layoutAdminSesionesList.addView(tv);
+            return;
+        }
+        for (int i = 0; i < sesiones.length(); i++) {
+            JSONObject s = sesiones.optJSONObject(i);
+            if (s == null) continue;
+            String id = s.optString("id", "");
+            String alias = s.optString("alias", "");
+            String rol = s.optString("rol", "usuario");
+            String ultimo = s.optString("ultimo_acceso", "");
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, 8, 0, 8);
+
+            TextView tv = new TextView(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            tv.setLayoutParams(lp);
+            tv.setText(alias + " (" + rol + ")\nÚltimo: " + ultimo);
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            tv.setTextSize(12f);
+            row.addView(tv);
+
+            if (!"admin".equalsIgnoreCase(rol)) {
+                MaterialButton btnExp = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+                btnExp.setText("Expulsar");
+                btnExp.setTextSize(11f);
+                btnExp.setTextColor(ContextCompat.getColor(this, R.color.cannon_red));
+                btnExp.setOnClickListener(v -> syncManager.expulsarSesionAdmin(id, new CannonApiSyncManager.JsonCallback() {
+                    @Override
+                    public void onSuccess(JSONObject data) {
+                        Toast.makeText(MainActivity.this, "Sesión expulsada", Toast.LENGTH_SHORT).show();
+                        cargarPanelAdmin();
+                    }
+
+                    @Override
+                    public void onError(String detalle) {
+                        Toast.makeText(MainActivity.this, "Error: " + detalle, Toast.LENGTH_SHORT).show();
+                    }
+                }));
+                row.addView(btnExp);
+            }
+            layoutAdminSesionesList.addView(row);
+        }
+    }
+
+    private void subirExcelDesdeUri(Uri uri) {
+        try {
+            String nombre = "catalogo.xlsx";
+            try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0) nombre = c.getString(idx);
+                }
+            }
+            if (!nombre.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+                Toast.makeText(this, "Selecciona un archivo .xlsx válido", Toast.LENGTH_LONG).show();
+                return;
+            }
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            try (InputStream is = getContentResolver().openInputStream(uri)) {
+                if (is == null) return;
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+            }
+            Toast.makeText(this, "Subiendo " + nombre + " al servidor...", Toast.LENGTH_SHORT).show();
+            syncManager.subirExcelAdmin(nombre, baos.toByteArray(), new CannonApiSyncManager.JsonCallback() {
+                @Override
+                public void onSuccess(JSONObject data) {
+                    int skus = data.optInt("total_skus", 0);
+                    Toast.makeText(MainActivity.this, "✅ Catálogo actualizado en servidor (" + skus + " SKUs)", Toast.LENGTH_LONG).show();
+                    ejecutarSincronizacion(true);
+                }
+
+                @Override
+                public void onError(String detalle) {
+                    Toast.makeText(MainActivity.this, "Error subiendo Excel: " + detalle, Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (Exception e) {
+            Toast.makeText(this, "Error leyendo archivo: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
