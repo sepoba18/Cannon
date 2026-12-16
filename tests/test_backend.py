@@ -28,11 +28,11 @@ def test_importar_excel_real_y_plazas(tmp_path, monkeypatch):
     conn = db.get_connection()
     try:
         res = catalogo.importar_excel_a_sqlite(conn)
-        assert res["total_skus"] == 3513
-        assert res["productos_unicos"] == 1619
+        assert res["total_skus"] == 3269
+        assert res["productos_unicos"] == 1540
 
         data = catalogo.obtener_catalogo(conn)
-        assert data["total_skus"] == 3513
+        assert data["total_skus"] == 3269
         assert len(data["categorias"]) == 10
         assert catalogo.formatear_plaza("1.5") == "1½ Plaza"
         assert catalogo.formatear_plaza("2.5") == "King"
@@ -68,7 +68,7 @@ def test_login_roles_catalogo_y_manual(tmp_path, monkeypatch):
         r_cat = client.get("/api/catalogo")
         assert r_cat.status_code == 200
         body = r_cat.json()
-        assert body["total_skus"] == 3513
+        assert body["total_skus"] == 3269
         primer_prod = body["productos"][0]
         assert "autor" not in primer_prod
         assert "revision_estado" not in primer_prod
@@ -87,7 +87,7 @@ def test_login_roles_catalogo_y_manual(tmp_path, monkeypatch):
         assert r_manual.json()["sku"].startswith("MAN-")
 
         r_cat2 = client.get("/api/catalogo")
-        assert r_cat2.json()["total_skus"] == 3514
+        assert r_cat2.json()["total_skus"] == 3270
 
         r_logout = client.post("/api/logout")
         assert r_logout.status_code == 200
@@ -208,7 +208,110 @@ def test_admin_endpoints_y_permisos(tmp_path, monkeypatch):
         assert r_xlsx.status_code == 200
         assert len(r_xlsx.content) > 5000
 
-        # Rotar clave usuario cierra sesiones de usuario
+        # Rotar clave usuario cierra sesiones de usuario y permite consultar clave actual como admin
         r_rot = client.post("/api/admin/rotar-clave", json={"nueva_clave": "nueva-clave-2027"})
         assert r_rot.status_code == 200
         assert r_rot.json()["sesiones_cerradas"] >= 1
+        r_clave = client.get("/api/admin/clave-actual")
+        assert r_clave.status_code == 200
+        assert r_clave.json()["clave_actual"] == "nueva-clave-2027"
+        assert r_clave.json()["visible"] is True
+
+
+def test_bearer_token_para_android(tmp_path, monkeypatch):
+    app = _crear_app_aislada(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        r_login = client.post("/api/login", json={"clave": "clave-user", "alias": "Android"})
+        assert r_login.status_code == 200
+        token = r_login.json().get("token")
+        assert token
+        client.cookies.clear()
+
+        r_cat = client.get("/api/catalogo", headers={"Authorization": f"Bearer {token}"})
+        assert r_cat.status_code == 200
+        assert r_cat.json()["total_skus"] == 3269
+
+        r_logout = client.post("/api/logout", headers={"Authorization": f"Bearer {token}"})
+        assert r_logout.status_code == 200
+        assert client.get("/api/catalogo", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_regla_vigencia_campana_y_lunes_a_jueves():
+    from datetime import datetime
+    from app import cannon_web
+
+    # 1. Campaña activa hasta 2026-12-31: revisado el 2026-12-10 sigue fresco el 2026-12-28
+    assert cannon_web._esta_fresco(
+        "2026-12-10T10:00:00",
+        ttl_horas=12,
+        campana_fin="2026-12-31",
+        campana_activa=True,
+        ahora_ref=datetime(2026, 12, 28, 15, 0),
+    )
+    # Al día siguiente (2027-01-01) vence para revalidar
+    assert not cannon_web._esta_fresco(
+        "2026-12-10T10:00:00",
+        ttl_horas=12,
+        campana_fin="2026-12-31",
+        campana_activa=True,
+        ahora_ref=datetime(2027, 1, 1, 10, 0),
+    )
+
+    # 2. Sin fecha de campaña: dura de Lunes a Jueves
+    # Lunes 2026-12-14 -> Jueves 2026-12-17 sigue fresco
+    assert cannon_web._esta_fresco(
+        "2026-12-14T09:00:00",
+        ttl_horas=12,
+        campana_fin="",
+        campana_activa=False,
+        ahora_ref=datetime(2026, 12, 17, 20, 0),
+    )
+    # Viernes 2026-12-18 vence el descuento de lunes a jueves
+    assert not cannon_web._esta_fresco(
+        "2026-12-14T09:00:00",
+        ttl_horas=12,
+        campana_fin="",
+        campana_activa=False,
+        ahora_ref=datetime(2026, 12, 18, 9, 0),
+    )
+    # Lunes siguiente (2026-12-21): lo revisado la semana anterior está vencido
+    assert not cannon_web._esta_fresco(
+        "2026-12-16T12:00:00",
+        ttl_horas=12,
+        campana_fin="",
+        campana_activa=False,
+        ahora_ref=datetime(2026, 12, 21, 9, 0),
+    )
+
+
+def test_carteles_protegido_y_ficha_publica_qr(tmp_path, monkeypatch):
+    app = _crear_app_aislada(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        # Sin sesión: /carteles redirige a / y /api/qr.svg da 401
+        r_cart_anon = client.get("/carteles", follow_redirects=False)
+        assert r_cart_anon.status_code == 302
+        assert r_cart_anon.headers.get("location") == "/"
+        assert client.get("/api/qr.svg?data=TEST").status_code == 401
+
+        # Ficha pública /p/{sku} NO requiere login y respeta noindex
+        r_ficha = client.get("/p/AFECHP008BCAA")
+        assert r_ficha.status_code == 200
+        assert "noindex" in r_ficha.headers.get("X-Robots-Tag", "")
+        assert "Alfombra EC Block Azul" in r_ficha.text
+        assert "$ 11.990" in r_ficha.text
+
+        # SKU inexistente -> 404
+        assert client.get("/p/SKU_INEXISTENTE_999").status_code == 404
+
+        # Con sesión: /carteles y /api/qr.svg funcionan
+        r_login = client.post("/api/login", json={"clave": "clave-user", "alias": "Vendedor"})
+        assert r_login.status_code == 200
+
+        r_cart = client.get("/carteles")
+        assert r_cart.status_code == 200
+        assert "Generador de Carteles" in r_cart.text
+
+        r_qr = client.get("/api/qr.svg?data=https://c.spirifly.app/p/AFECHP008BCAA")
+        assert r_qr.status_code == 200
+        assert "image/svg+xml" in r_qr.headers.get("content-type", "")
+        assert "<svg" in r_qr.text

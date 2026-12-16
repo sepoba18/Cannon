@@ -1,11 +1,11 @@
-const CACHE_SHELL = "cannon-shell-v8";
+const CACHE_SHELL = "cannon-shell-v11";
 const CACHE_DATA = "cannon-data-v1";
 
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
-  "/static/styles.css",
-  "/static/app.js",
+  "/static/styles.css?v=11",
+  "/static/app.js?v=11",
   "/static/vendor/zxing/index.js",
   "/static/vendor/zxing/zxing_reader.wasm",
   "/static/icon.svg",
@@ -52,8 +52,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Otras rutas API nunca se cachean en SW
-  if (url.pathname.startsWith("/api/")) return;
+  // Rutas API, carteles y fichas públicas nunca se interceptan en SW
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/carteles" ||
+    url.pathname.startsWith("/p/")
+  ) return;
 
   // Shell estático: stale-while-revalidate
   event.respondWith(

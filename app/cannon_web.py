@@ -315,7 +315,7 @@ def _ttl_horas_efectivo(conn):
         return 12
 
 
-def _esta_fresco(revisado_en_iso, ttl_horas, campana_fin=""):
+def _esta_fresco(revisado_en_iso, ttl_horas, campana_fin="", campana_activa=True, ahora_ref=None):
     if not revisado_en_iso:
         return False
     try:
@@ -323,13 +323,41 @@ def _esta_fresco(revisado_en_iso, ttl_horas, campana_fin=""):
     except ValueError:
         return False
 
-    # Si terminó la campaña después de la última revisión, marcar vencido
-    if campana_fin:
-        hoy = datetime.now().strftime("%Y-%m-%d")
-        if hoy > campana_fin and revisado.strftime("%Y-%m-%d") <= campana_fin:
+    ahora_local = ahora_ref or datetime.now()
+    if revisado.tzinfo is not None:
+        revisado_local = revisado.astimezone(ahora_local.tzinfo)
+    else:
+        revisado_local = revisado
+
+    hoy_str = ahora_local.strftime("%Y-%m-%d")
+    revisado_fecha_str = revisado_local.strftime("%Y-%m-%d")
+
+    # 1. Si hay campaña con fecha de término configurada
+    if campana_activa and campana_fin:
+        if hoy_str <= campana_fin:
+            # Mientras dure la campaña, el precio validado se mantiene vigente sin volver a consultar
+            return True
+        # Al pasar la fecha de término, todo lo revisado hasta esa fecha se marca vencido
+        if revisado_fecha_str <= campana_fin:
             return False
 
-    return (datetime.now(timezone.utc) - revisado) < timedelta(hours=ttl_horas)
+    # 2. Sin fecha de término de promoción: los descuentos duran de lunes a jueves
+    weekday = ahora_local.weekday()  # 0=Lunes .. 3=Jueves, 4=Viernes .. 6=Domingo
+    if weekday <= 3:
+        lunes_semana = (ahora_local - timedelta(days=weekday)).date()
+        return revisado_local.date() >= lunes_semana
+
+    # Viernes a Domingo: si venía de lunes-jueves (o antes del viernes), vence
+    viernes_semana = (ahora_local - timedelta(days=weekday - 4)).date()
+    if revisado_local.date() < viernes_semana:
+        return False
+
+    if ahora_ref is not None:
+        ahora_cmp = ahora_ref if revisado.tzinfo is None else ahora_ref.astimezone(revisado.tzinfo)
+        return (ahora_cmp - revisado) < timedelta(hours=ttl_horas)
+    ahora_utc = datetime.now(timezone.utc)
+    revisado_utc = revisado if revisado.tzinfo is not None else revisado.replace(tzinfo=timezone.utc)
+    return (ahora_utc - revisado_utc) < timedelta(hours=ttl_horas)
 
 
 def guardar_precio_web(conn, item, plaza=""):
@@ -487,6 +515,7 @@ async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False):
     """Flujo stale-while-revalidate: caché SQLite + memoria 10 min + consulta en vivo."""
     sku_limpio = str(sku or "").strip().upper()
     ttl_horas = _ttl_horas_efectivo(conn)
+    campana_activa = get_config(conn, "campana_activa", "true") == "true"
     campana_fin = get_config(conn, "campana_fin", "")
 
     if sku_limpio and not forzar:
@@ -504,7 +533,7 @@ async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False):
                 "revisado_en": row["revisado_en"],
             }
             actualizado = sincronizar_precio_en_catalogo(conn, dato, sku_consulta=sku_limpio, plaza=plaza)
-            if _esta_fresco(row["revisado_en"], ttl_horas, campana_fin):
+            if _esta_fresco(row["revisado_en"], ttl_horas, campana_fin=campana_fin, campana_activa=campana_activa):
                 return {"resultados": [dato], "cache": "fresco", "revalidar": False, "catalogo_actualizado": actualizado}
             return {"resultados": [dato], "cache": "vencido", "revalidar": True, "catalogo_actualizado": actualizado}
 

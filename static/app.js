@@ -58,6 +58,34 @@
     }, 2600);
   }
 
+  async function copiarSku(sku) {
+    const limpio = String(sku || "").trim();
+    if (!limpio) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(limpio);
+      } else {
+        throw new Error("clipboard_unavailable");
+      }
+      showToast(`SKU copiado: ${limpio}`);
+    } catch (_) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = limpio;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showToast(`SKU copiado: ${limpio}`);
+      } catch (__) {
+        showToast("No se pudo copiar el SKU");
+      }
+    }
+  }
+
   // --- Tema claro / oscuro ---
   function getEffectiveTheme() {
     const meta = document.querySelector('meta[name="color-scheme"]').content;
@@ -275,16 +303,17 @@
       btn.type = "button";
       btn.className = "suggestion-item";
 
+      const refPlaza = prod.plazas[skuExactIdx >= 0 ? skuExactIdx : 0];
+      const extraPlazas = prod.plazas.length > 1 && skuExactIdx < 0 ? ` (+${prod.plazas.length - 1})` : "";
       const left = document.createElement("div");
       const title = document.createElement("strong");
       title.textContent = prod.nombre;
       const sub = document.createElement("span");
       sub.className = "suggestion-sub";
-      sub.textContent = `${prod.categoria} · ${prod.plazas.length} plaza(s)`;
+      sub.textContent = `${prod.categoria} · ${prod.plazas.length} plaza(s) · SKU: ${refPlaza.sku}${extraPlazas}`;
       left.append(title, sub);
 
       const right = document.createElement("span");
-      const refPlaza = prod.plazas[skuExactIdx >= 0 ? skuExactIdx : 0];
       right.textContent = formatCLP(refPlaza.precio_normal);
 
       btn.append(left, right);
@@ -349,7 +378,10 @@
   };
 
   function actualizarControlesPlaza(plaza) {
-    $("cotProdSku").textContent = `SKU: ${plaza.sku}`;
+    const skuEl = $("cotProdSku");
+    skuEl.textContent = `SKU: ${plaza.sku}`;
+    skuEl.dataset.sku = plaza.sku || "";
+    $("cotCopySkuBtn").dataset.sku = plaza.sku || "";
     const especial = PRECIOS_ESPECIALES_TIENDA[String(plaza.sku || "").toUpperCase()];
     const banner = $("cotSpecialBanner");
     if (especial) {
@@ -474,7 +506,28 @@
     plazasInfo.className = "muted small-note";
     plazasInfo.textContent = prod.plazas.map((x) => x.plaza).join(" · ");
 
-    top.append(badge, title, plazasInfo);
+    const skusRow = document.createElement("div");
+    skusRow.className = "sku-inline";
+    const skusVisibles = prod.plazas.slice(0, 2);
+    skusVisibles.forEach((px) => {
+      const btnSku = document.createElement("button");
+      btnSku.type = "button";
+      btnSku.className = "sku-chip-copy";
+      btnSku.title = `Copiar SKU ${px.sku}`;
+      btnSku.textContent = prod.plazas.length > 1 ? `${px.plaza}: ${px.sku}` : `SKU: ${px.sku}`;
+      btnSku.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        copiarSku(px.sku);
+      });
+      skusRow.appendChild(btnSku);
+    });
+    if (prod.plazas.length > 2) {
+      const mas = document.createElement("span");
+      mas.textContent = `+${prod.plazas.length - 2} más`;
+      skusRow.appendChild(mas);
+    }
+
+    top.append(badge, title, plazasInfo, skusRow);
 
     const bottom = document.createElement("div");
     bottom.className = "row-between";
@@ -650,7 +703,7 @@
     }
     navigator.vibrate?.([40, 40, 40]);
     $("manualSkuInput").value = limpio;
-    $("cotSearch").value = limpio;
+    if ($("cotSearchInput")) $("cotSearchInput").value = limpio;
     $("scannerDialog").close();
     showToast(`Código ${limpio} no está en Excel · buscando en web…`);
     buscarWebDirecto(limpio);
@@ -673,7 +726,10 @@
     state.scannerTrack = null;
     state.scannerTorchOn = false;
     state.scannerZoomOn = false;
-    $("scannerVideo").hidden = true;
+    const video = $("scannerVideo");
+    video.pause();
+    video.srcObject = null;
+    video.hidden = true;
     $("scannerOverlay").hidden = true;
     $("scannerControls").hidden = true;
     $("scannerTorchBtn").hidden = true;
@@ -765,8 +821,50 @@
     return ctx.getImageData(0, 0, dw, dh);
   }
 
+  async function obtenerStreamCamara() {
+    // Sin mínimos estrictos (min: 1280) porque iOS Safari en vertical rechaza con OverconstrainedError
+    const intentos = [
+      {
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+      },
+      {
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+        },
+      },
+      {
+        audio: false,
+        video: true,
+      },
+    ];
+
+    let ultimoError = null;
+    for (const constraints of intentos) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        ultimoError = err;
+        if (
+          err?.name === "NotAllowedError" ||
+          err?.name === "PermissionDeniedError" ||
+          err?.name === "NotFoundError"
+        ) {
+          throw err;
+        }
+      }
+    }
+    throw ultimoError;
+  }
+
   async function openScanner() {
-    $("scannerDialog").showModal();
+    const dialog = $("scannerDialog");
+    dialog.showModal();
     const status = $("scannerStatus");
     const hint = $("scannerHint");
     status.hidden = false;
@@ -785,19 +883,24 @@
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1920, min: 1280 },
-          height: { ideal: 1080, min: 720 },
-        },
-      });
+      const stream = await obtenerStreamCamara();
+      if (!dialog.open) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
       state.scannerStream = stream;
       const video = $("scannerVideo");
-      video.srcObject = stream;
+      video.playsInline = true;
+      video.muted = true;
+      video.autoplay = true;
       video.hidden = false;
-      await video.play();
+      video.srcObject = stream;
+      try {
+        await video.play();
+      } catch (playErr) {
+        if (playErr?.name !== "AbortError") throw playErr;
+      }
 
       const track = stream.getVideoTracks()[0];
       if (track) await configurarControlesCamara(track);
@@ -871,8 +974,15 @@
       };
 
       state.scannerTimer = setTimeout(tick, 180);
-    } catch (_) {
-      status.textContent = "No se pudo abrir la cámara. Ingresa el SKU abajo.";
+    } catch (err) {
+      const nombre = err?.name || "";
+      if (nombre === "NotAllowedError" || nombre === "PermissionDeniedError") {
+        status.textContent = "Permiso de cámara bloqueado. Actívalo en Safari o ingresa el SKU abajo.";
+      } else if (nombre === "NotFoundError" || nombre === "DevicesNotFoundError") {
+        status.textContent = "No se detectó cámara disponible. Ingresa el SKU abajo.";
+      } else {
+        status.textContent = "No se pudo abrir la cámara. Ingresa el SKU abajo.";
+      }
     }
   }
 
@@ -930,6 +1040,15 @@
 
         const actions = document.createElement("div");
         actions.className = "actions-row";
+
+        if (item.sku) {
+          const btnCopyWeb = document.createElement("button");
+          btnCopyWeb.type = "button";
+          btnCopyWeb.className = "btn btn-tonal btn-xs";
+          btnCopyWeb.textContent = `Copiar ${item.sku}`;
+          btnCopyWeb.addEventListener("click", () => copiarSku(item.sku));
+          actions.appendChild(btnCopyWeb);
+        }
 
         const btnCot = document.createElement("button");
         btnCot.type = "button";
@@ -1062,6 +1181,15 @@
           </div>
           <a href="${item.url}" target="_blank" rel="noopener noreferrer" class="link-btn">Ver en cannonhome.cl ↗</a>
         `;
+        if (item.sku) {
+          const skuBtn = document.createElement("button");
+          skuBtn.type = "button";
+          skuBtn.className = "sku-chip-copy";
+          skuBtn.textContent = `SKU: ${item.sku}`;
+          skuBtn.title = "Copiar SKU web";
+          skuBtn.addEventListener("click", () => copiarSku(item.sku));
+          card.insertBefore(skuBtn, card.querySelector("strong"));
+        }
         box.appendChild(card);
       });
     } catch (e) {
@@ -1357,6 +1485,15 @@
       setDescuento(plaza.descuento || 0);
     });
 
+    $("cotProdSku").addEventListener("click", () => {
+      const sku = $("cotProdSku").dataset.sku || state.selectedProd?.plazas?.[state.selectedPlazaIdx]?.sku;
+      copiarSku(sku);
+    });
+    $("cotCopySkuBtn").addEventListener("click", () => {
+      const sku = $("cotCopySkuBtn").dataset.sku || state.selectedProd?.plazas?.[state.selectedPlazaIdx]?.sku;
+      copiarSku(sku);
+    });
+
     $("cotCopyBtn").addEventListener("click", async () => {
       if (!state.selectedProd) return;
       const plaza = state.selectedProd.plazas[state.selectedPlazaIdx];
@@ -1373,6 +1510,13 @@
       } catch (_) {
         showToast("No se pudo copiar al portapapeles");
       }
+    });
+
+    $("cotCartelBtn").addEventListener("click", () => {
+      if (!state.selectedProd) return;
+      const plaza = state.selectedProd.plazas[state.selectedPlazaIdx];
+      const sku = plaza?.sku || "";
+      window.location.href = sku ? `/carteles?sku=${encodeURIComponent(sku)}` : "/carteles";
     });
 
     $("cotWebBtn").addEventListener("click", () => consultarWeb(false));

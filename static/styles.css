@@ -138,6 +138,7 @@ input:focus, select:focus {
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-full { width: 100%; }
 .btn-sm { min-height: 38px; padding: 7px 14px; font-size: 0.88rem; }
+.btn-xs { min-height: 28px; padding: 4px 10px; font-size: 0.78rem; }
 .btn-primary { background: var(--primary); color: var(--on-primary); }
 .btn-tonal { background: var(--surface-tonal); color: var(--primary); }
 .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--border); }
@@ -408,6 +409,50 @@ input.has-left-icon {
   font-size: 0.8rem;
   color: var(--text-muted);
   font-family: ui-monospace, Consolas, monospace;
+}
+
+.sku-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.sku-pill {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--surface-tonal);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: all;
+}
+
+.sku-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.sku-chip-copy {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--primary);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 .section-label {

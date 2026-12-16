@@ -1,8 +1,11 @@
 from contextlib import asynccontextmanager
+import html
+import io
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, Response, UploadFile, status
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+import segno
 
 from app import auth, cannon_web, catalogo, config, db, sesiones
 
@@ -81,6 +84,167 @@ def raiz():
     return JSONResponse({"ok": True, "servicio": "Cannon Web"})
 
 
+@app.get("/carteles")
+def pagina_carteles(request: Request):
+    conn = db.get_connection()
+    try:
+        try:
+            auth.obtener_usuario_actual(request, conn)
+        except HTTPException:
+            return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+    finally:
+        conn.close()
+    archivo = config.STATIC_DIR / "carteles.html"
+    if not archivo.exists():
+        raise HTTPException(status_code=404, detail="Generador de carteles no disponible.")
+    return FileResponse(str(archivo))
+
+
+@app.get("/api/qr.svg")
+def generar_qr_svg(request: Request, data=""):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+    finally:
+        conn.close()
+    texto = str(data or "").strip()
+    if not texto or len(texto) > 300:
+        raise HTTPException(status_code=400, detail="Texto QR inválido.")
+    qr = segno.make(texto, error="m")
+    buf = io.BytesIO()
+    qr.save(buf, kind="svg", xmldecl=False, border=1, scale=4, dark="#111111", light="#ffffff")
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+def _calcular_oferta_cannon(precio_normal, descuento):
+    if not descuento or descuento <= 0:
+        return int(round(precio_normal))
+    raw = precio_normal * (1.0 - (descuento / 100.0))
+    return max(0, int(round(raw / 100.0) * 100 - 10))
+
+
+def _formato_clp(valor):
+    return "$ " + f"{int(round(valor)):,}".replace(",", ".")
+
+
+@app.get("/p/{sku}", response_class=HTMLResponse)
+def ficha_publica_producto(sku):
+    sku_limpio = str(sku or "").strip()
+    if not sku_limpio or len(sku_limpio) > 40:
+        return HTMLResponse("<h1>Producto no encontrado</h1>", status_code=404)
+
+    conn = db.get_connection()
+    try:
+        prod = conn.execute(
+            """
+            SELECT sku, nombre, categoria, plaza_codigo, precio_normal, descuento
+            FROM productos
+            WHERE UPPER(sku) = UPPER(?) AND estado = 'activo' AND revision_estado != 'rechazado'
+            LIMIT 1
+            """,
+            (sku_limpio,),
+        ).fetchone()
+        if not prod:
+            return HTMLResponse(
+                """<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1">
+                <meta name="robots" content="noindex,nofollow">
+                <title>Producto no encontrado — Cannon</title>
+                <style>body{font-family:system-ui,sans-serif;background:#f4f6f9;color:#111;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}.box{background:#fff;padding:28px 22px;border-radius:16px;max-width:380px;box-shadow:0 6px 24px rgba(0,0,0,.08)}</style>
+                </head><body><div class="box"><h1 style="font-size:1.25rem;margin:0 0 8px;color:#0f2d52">Producto no disponible</h1><p style="margin:0;color:#555;font-size:.95rem">Consulta con un vendedor en tienda.</p></div></body></html>""",
+                status_code=404,
+            )
+
+        plazas = conn.execute(
+            """
+            SELECT sku, plaza_codigo, precio_normal, descuento
+            FROM productos
+            WHERE nombre = ? AND categoria = ? AND estado = 'activo' AND revision_estado != 'rechazado'
+            ORDER BY plaza_codigo ASC
+            """,
+            (prod["nombre"], prod["categoria"]),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    orden = {"1.0": 1, "1.5": 2, "2.0": 3, "2.5": 4, "3.0": 5, "Única": 99}
+    plazas_ord = sorted(
+        plazas,
+        key=lambda r: (float(r["precio_normal"] or 0), orden.get(r["plaza_codigo"], 50), r["plaza_codigo"]),
+    )
+
+    nombre_esc = html.escape(prod["nombre"])
+    cat_esc = html.escape(prod["categoria"])
+    sku_esc = html.escape(prod["sku"])
+
+    filas_html = []
+    for p in plazas_ord:
+        plaza_txt = html.escape(catalogo.formatear_plaza(p["plaza_codigo"]))
+        p_sku = html.escape(p["sku"])
+        normal = float(p["precio_normal"])
+        dcto = float(p["descuento"] or 0)
+        oferta = _calcular_oferta_cannon(normal, dcto)
+        es_actual = p["sku"].upper() == prod["sku"].upper()
+        row_cls = "row active" if es_actual else "row"
+        badge_dcto = f'<span class="badge">-{int(round(dcto))}%</span>' if dcto > 0 else ""
+        antes_html = f'<span class="antes">{_formato_clp(normal)}</span>' if dcto > 0 else ""
+        filas_html.append(
+            f'<div class="{row_cls}">'
+            f'<div class="plaza-col"><strong>{plaza_txt}</strong><small>{p_sku}</small></div>'
+            f'<div class="price-col">{badge_dcto}{antes_html}<span class="ahora">{_formato_clp(oferta)}</span></div>'
+            f"</div>"
+        )
+
+    documento = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>{nombre_esc} — Cannon</title>
+  <style>
+    *{{box-sizing:border-box}}
+    body{{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#eef2f6;color:#141a22;padding:16px}}
+    .wrap{{max-width:480px;margin:0 auto}}
+    .card{{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px rgba(15,45,82,.1);border:1px solid #dbe3ec}}
+    .brand{{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}}
+    .cat{{background:#e8f0f8;color:#0f2d52;font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:999px;text-transform:uppercase}}
+    .sku-tag{{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:#52606d}}
+    h1{{font-size:1.3rem;line-height:1.25;margin:0 0 16px;color:#0c2340}}
+    .list{{display:flex;flex-direction:column;gap:10px}}
+    .row{{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid #e2e8f0;background:#fafbfd}}
+    .row.active{{border-color:#1f4e79;background:#f0f7ff}}
+    .plaza-col{{display:flex;flex-direction:column;gap:2px}}
+    .plaza-col strong{{font-size:.98rem;color:#0f2d52}}
+    .plaza-col small{{font-family:ui-monospace,Consolas,monospace;font-size:.72rem;color:#64748b}}
+    .price-col{{display:flex;flex-direction:column;align-items:flex-end;gap:2px}}
+    .badge{{background:#c00000;color:#fff;font-size:.72rem;font-weight:800;padding:2px 7px;border-radius:999px}}
+    .antes{{font-size:.82rem;color:#64748b;text-decoration:line-through}}
+    .ahora{{font-size:1.25rem;font-weight:900;color:#0c2340}}
+    .foot{{margin-top:16px;text-align:center;font-size:.78rem;font-weight:700;letter-spacing:.08em;color:#475569;text-transform:uppercase}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <div class="brand">
+        <span class="cat">{cat_esc}</span>
+        <span class="sku-tag">SKU {sku_esc}</span>
+      </div>
+      <h1>{nombre_esc}</h1>
+      <div class="list">{''.join(filas_html)}</div>
+      <p class="foot">Confirmar precios en caja</p>
+    </section>
+  </main>
+</body>
+</html>"""
+    return HTMLResponse(content=documento)
+
+
 @app.get("/api/health")
 def health():
     conn = db.get_connection()
@@ -143,12 +307,12 @@ async def login(request: Request, response: Response):
         samesite="strict",
         path="/",
     )
-    return {"ok": True, "alias": alias, "rol": rol}
+    return {"ok": True, "alias": alias, "rol": rol, "token": token}
 
 
 @app.post("/api/logout")
 def logout(request: Request, response: Response):
-    token = request.cookies.get(config.COOKIE_NAME)
+    token = auth.extraer_token_sesion(request)
     if token:
         sid = auth.leer_cookie_sesion(token)
         if sid:
@@ -283,6 +447,18 @@ def admin_expulsar_sesion(sesion_id, request: Request):
         if not ok:
             raise HTTPException(status_code=404, detail="Sesión no encontrada.")
         return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/clave-actual")
+def admin_clave_actual(request: Request):
+    conn = db.get_connection()
+    try:
+        sesion = auth.obtener_usuario_actual(request, conn)
+        auth.exigir_admin(sesion)
+        clave = auth.obtener_clave_usuario_actual(conn)
+        return {"clave_actual": clave, "visible": bool(clave)}
     finally:
         conn.close()
 

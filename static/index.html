@@ -21,7 +21,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Cannon — Cotizador</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=11">
 </head>
 <body>
   <!-- Vista Login -->
@@ -61,6 +61,7 @@
         </div>
       </div>
       <div class="top-bar-actions">
+        <a href="/carteles" class="icon-btn" title="Generador de Carteles PDF + QR" aria-label="Generador de Carteles">🖨️</a>
         <button id="themeToggleBtn" type="button" class="icon-btn" title="Cambiar tema" aria-label="Cambiar tema">
           <span id="themeIcon" aria-hidden="true">◐</span>
         </button>
@@ -105,7 +106,10 @@
           <div class="prod-header">
             <span id="cotProdCat" class="cat-badge"></span>
             <h2 id="cotProdName" class="prod-title"></h2>
-            <p id="cotProdSku" class="sku-label"></p>
+            <div class="sku-bar">
+              <code id="cotProdSku" class="sku-pill" title="Toca para copiar SKU"></code>
+              <button id="cotCopySkuBtn" type="button" class="btn btn-tonal btn-xs">Copiar SKU</button>
+            </div>
           </div>
 
           <div class="stack-xs">
@@ -150,6 +154,7 @@
 
           <div class="actions-row">
             <button id="cotCopyBtn" type="button" class="btn btn-primary">Copiar cotización</button>
+            <button id="cotCartelBtn" type="button" class="btn btn-tonal">Cartel PDF</button>
             <button id="cotWebBtn" type="button" class="btn btn-outline">Ver en cannonhome.cl</button>
           </div>
           <div id="cotWebResults" class="stack-sm" hidden></div>
@@ -232,7 +237,7 @@
           <span class="section-label">Modo campaña y caché web</span>
           <form id="adminCampanaForm" class="stack-sm">
             <label class="row-between switch-row">
-              <span>Campaña activa (24 h estable)</span>
+              <span>Promoción con fecha estipulada (sin fecha: Lunes a Jueves)</span>
               <input id="admCampActiva" type="checkbox">
             </label>
             <div class="grid-2">
@@ -372,7 +377,7 @@
         <button type="button" class="icon-btn" data-close-dialog="scannerDialog" aria-label="Cerrar">✕</button>
       </div>
       <div id="scannerViewport" class="scanner-box">
-        <video id="scannerVideo" playsinline muted hidden></video>
+        <video id="scannerVideo" autoplay playsinline muted hidden></video>
         <div id="scannerOverlay" class="scanner-overlay" hidden>
           <div class="scanner-guide" aria-hidden="true">
             <span class="scanner-laser"></span>
@@ -397,6 +402,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/static/vendor/zxing/index.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>

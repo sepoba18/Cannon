@@ -74,7 +74,12 @@ def determinar_rol_por_clave(conn, clave_plana):
 def rotar_clave_usuario(conn, nueva_clave_plana):
     nuevo_hash = hash_clave(nueva_clave_plana)
     set_config(conn, "clave_usuario_hash", nuevo_hash)
+    set_config(conn, "clave_usuario_visible", nueva_clave_plana)
     conn.commit()
+
+
+def obtener_clave_usuario_actual(conn):
+    return get_config(conn, "clave_usuario_visible", "") or ""
 
 
 def firmar_sesion(sesion_id):
@@ -89,8 +94,18 @@ def leer_cookie_sesion(token):
         return None
 
 
-def obtener_usuario_actual(request, conn):
+def extraer_token_sesion(request):
     token = request.cookies.get(config.COOKIE_NAME)
+    if token:
+        return token
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip() or None
+    return None
+
+
+def obtener_usuario_actual(request, conn):
+    token = extraer_token_sesion(request)
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
