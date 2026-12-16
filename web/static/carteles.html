@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Generador de Carteles PDF + QR — Cannon</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/static/carteles.css?v=7">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div>
+        <h1>Cartelería Cannon</h1>
+        <p class="desc">2 formatos limpios con QR y ajuste real para PDF</p>
+      </div>
+      <a href="/" class="back-btn" title="Volver al Cotizador">← Cotizador</a>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Catálogo Conectado</span>
+        <span id="badge-origen" class="status-badge">Cargando…</span>
+      </div>
+      <p id="catalogo-meta" class="helper-note">Sincronizando SKUs vigentes desde c.spirifly.app…</p>
+    </div>
+
+    <div class="card card-amber">
+      <div class="card-title title-amber">Formato del Cartel</div>
+      <div>
+        <label for="select-layout">Estructura de la Hoja Carta</label>
+        <select id="select-layout">
+          <option value="1-1">2 Carteles: 1 Producto Arriba + 1 Producto Abajo (+ QR)</option>
+          <option value="full-badge">1 Cartel Grande: Hoja Completa + % Gigante (+ QR)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card" id="card-cabecera">
+      <div class="card-title">Cabecera del Cartel</div>
+      <div>
+        <label for="tipo-cabecera">Tipo de Cabecera</label>
+        <select id="tipo-cabecera">
+          <option value="texto">Texto de Campaña (Estilo Tienda)</option>
+          <option value="imagen">Logotipo / Imagen Oficial</option>
+        </select>
+      </div>
+
+      <div id="seccion-cabecera-txt">
+        <label for="input-campana">Línea 1 (Título)</label>
+        <input type="text" id="input-campana" value="ESTA NAVIDAD">
+        <label for="input-marca" style="margin-top:6px;">Línea 2 (Negrita)</label>
+        <input type="text" id="input-marca" value="REGALA CANNON">
+      </div>
+
+      <div id="seccion-cabecera-img" style="display: none;">
+        <label>Cambiar Imagen de Cabecera</label>
+        <label class="file-input-wrapper" for="input-logo">
+          <span class="file-input-label">Cargar otro logo / imagen</span>
+          <input type="file" id="input-logo" accept="image/*">
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Código QR y Texto</div>
+      <div>
+        <label for="select-qr-mode">Destino del Código QR</label>
+        <select id="select-qr-mode">
+          <option value="ficha">Ficha cliente c.spirifly.app (/p/SKU)</option>
+          <option value="web">Web oficial cannonhome.cl (por SKU)</option>
+          <option value="sku">Solo código SKU (escáner interno)</option>
+          <option value="none">Sin código QR</option>
+        </select>
+      </div>
+      <div id="qr-text-fields">
+        <label for="qr-titulo">Título QR</label>
+        <input type="text" id="qr-titulo" value="ESCANEA EL QR">
+        <label for="qr-subtitulo" style="margin-top:6px;">Subtítulo QR</label>
+        <input type="text" id="qr-subtitulo" value="Y CONSULTA TU PRECIO">
+        <label for="qr-pie" style="margin-top:6px;">Pie QR</label>
+        <input type="text" id="qr-pie" value="con el código de barra del producto.">
+      </div>
+    </div>
+
+    <div class="card card-blue">
+      <div class="card-title title-blue">Tamaños en Vivo y PDF</div>
+      <p class="helper-note">Todos los tamaños se reflejan <strong>1:1</strong> en vista previa y en el PDF.</p>
+
+      <div class="range-control" id="ctrl-slider-logo">
+        <div class="range-header">
+          <span>Tamaño Cabecera / Logo</span>
+          <span class="range-val" id="lbl-logo-size">24 px</span>
+        </div>
+        <input type="range" id="range-logo-size" min="16" max="44" value="24" step="1">
+      </div>
+
+      <div class="range-control">
+        <div class="range-header">
+          <span>Encabezados (ANTES / AHORA)</span>
+          <span class="range-val" id="lbl-font-headers">16 px</span>
+        </div>
+        <input type="range" id="range-font-headers" min="10" max="32" value="16" step="1">
+      </div>
+
+      <div class="range-control">
+        <div class="range-header">
+          <span>Nombre de Productos</span>
+          <span class="range-val" id="lbl-font-name">18 px</span>
+        </div>
+        <input type="range" id="range-font-name" min="11" max="34" value="18" step="1">
+      </div>
+
+      <div class="range-control">
+        <div class="range-header">
+          <span>Precio Base (ANTES)</span>
+          <span class="range-val" id="lbl-font-antes">18 px</span>
+        </div>
+        <input type="range" id="range-font-antes" min="11" max="34" value="18" step="1">
+      </div>
+
+      <div class="range-control">
+        <div class="range-header">
+          <span>Precio Oferta (AHORA)</span>
+          <span class="range-val" id="lbl-font-price">20 px</span>
+        </div>
+        <input type="range" id="range-font-price" min="12" max="38" value="20" step="1">
+      </div>
+
+      <div class="range-control">
+        <div class="range-header">
+          <span>Tamaño Código QR</span>
+          <span class="range-val" id="lbl-qr-size">20 mm</span>
+        </div>
+        <input type="range" id="range-qr-size" min="14" max="32" value="20" step="1">
+      </div>
+
+      <div class="range-control" id="ctrl-slider-badge" style="display: none;">
+        <div class="range-header">
+          <span>Número Gigante (%)</span>
+          <span class="range-val" id="lbl-badge-size">250 px</span>
+        </div>
+        <input type="range" id="range-badge-size" min="120" max="380" value="250" step="10">
+      </div>
+    </div>
+
+    <div class="card" id="card-sup-1">
+      <div class="card-title" id="title-p1">Producto Superior</div>
+      <div>
+        <label for="search-p1">Buscar por nombre, categoría o SKU</label>
+        <input type="text" class="product-search-input" id="search-p1" placeholder="Buscar producto o SKU…">
+        <select id="select-p1"></select>
+      </div>
+      <div>
+        <label for="name-p1">Nombre en cartel (editable)</label>
+        <input type="text" id="name-p1" placeholder="Nombre visible en el cartel…">
+      </div>
+      <div>
+        <label for="desc-p1">Descuento Promoción (%)</label>
+        <input type="number" id="desc-p1" value="40" min="0" max="90">
+        <div class="quick-discounts" data-prod="1">
+          <button type="button" class="badge-btn" data-dcto="20">20%</button>
+          <button type="button" class="badge-btn" data-dcto="30">30%</button>
+          <button type="button" class="badge-btn" data-dcto="40">40%</button>
+          <button type="button" class="badge-btn" data-dcto="50">50%</button>
+          <button type="button" class="badge-btn" data-dcto="60">60%</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-inf-1">
+      <div class="card-title">Producto Inferior</div>
+      <div>
+        <label for="search-p2">Buscar por nombre, categoría o SKU</label>
+        <input type="text" class="product-search-input" id="search-p2" placeholder="Buscar producto o SKU…">
+        <select id="select-p2"></select>
+      </div>
+      <div>
+        <label for="name-p2">Nombre en cartel (editable)</label>
+        <input type="text" id="name-p2" placeholder="Nombre visible en el cartel…">
+      </div>
+      <div>
+        <label for="desc-p2">Descuento Promoción (%)</label>
+        <input type="number" id="desc-p2" value="40" min="0" max="90">
+        <div class="quick-discounts" data-prod="2">
+          <button type="button" class="badge-btn" data-dcto="20">20%</button>
+          <button type="button" class="badge-btn" data-dcto="30">30%</button>
+          <button type="button" class="badge-btn" data-dcto="40">40%</button>
+          <button type="button" class="badge-btn" data-dcto="50">50%</button>
+          <button type="button" class="badge-btn" data-dcto="60">60%</button>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" id="btn-print" class="print-btn">
+      Imprimir / Guardar PDF
+    </button>
+  </aside>
+
+  <main class="preview-area">
+    <div class="sheet" id="cartel-sheet"></div>
+  </main>
+
+  <script src="/static/carteles.js?v=7"></script>
+</body>
+</html>

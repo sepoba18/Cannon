@@ -1,0 +1,647 @@
+:root {
+  --primary: #1F4E79;
+  --primary-dark: #0f2d4a;
+  --bg: #eef2f6;
+  --panel: #ffffff;
+  --text: #222222;
+  --border: #d0d7de;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Panel lateral */
+.sidebar {
+  width: 420px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.05);
+}
+
+.sidebar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sidebar h1 {
+  font-size: 18px;
+  color: var(--primary-dark);
+}
+
+.sidebar p.desc {
+  font-size: 12px;
+  color: #666;
+  margin-top: 2px;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #f6f8fa;
+  color: var(--primary-dark);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.back-btn:hover { background: #e8f0f8; }
+
+.card {
+  background: #fafbfc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.card-amber { background: #fff8e1; border-color: #ffe082; }
+.card-blue { background: #eef6fc; border-color: #b9d5ed; }
+
+.card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.title-amber { color: #b78103; }
+.title-blue { color: #0d47a1; }
+
+.status-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.helper-note {
+  font-size: 11px;
+  color: #555;
+  line-height: 1.35;
+}
+
+label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #444;
+  margin-bottom: 3px;
+  display: block;
+}
+
+select,
+input[type="number"],
+input[type="text"] {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+  background: #fff;
+  color: #111;
+}
+
+select:focus,
+input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(31, 78, 121, 0.15);
+}
+
+.file-input-wrapper {
+  display: block;
+  border: 2px dashed #99b5d1;
+  background: #f0f6fc;
+  border-radius: 6px;
+  padding: 9px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.file-input-wrapper:hover { background: #e1ecf8; }
+.file-input-wrapper input[type="file"] { display: none; }
+.file-input-label { font-size: 12px; font-weight: 600; color: var(--primary); cursor: pointer; }
+
+.quick-discounts {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.badge-btn {
+  flex: 1;
+  padding: 5px 0;
+  background: #e9eff5;
+  border: 1px solid #c2d4e5;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+  text-align: center;
+}
+
+.badge-btn:hover {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.product-search-input {
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.range-control {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.range-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: #333;
+}
+
+.range-val {
+  font-weight: 700;
+  color: var(--primary);
+}
+
+input[type="range"] {
+  width: 100%;
+  cursor: pointer;
+  accent-color: var(--primary);
+  height: 6px;
+}
+
+.print-btn {
+  margin-top: 4px;
+  background: #28a745;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 13px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(40, 167, 69, 0.25);
+}
+
+.print-btn:hover { background: #218838; }
+
+/* Área de previsualización */
+.preview-area {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px;
+  overflow: auto;
+  background: #4a4d50;
+}
+
+/* Hoja Carta estándar (215.9 x 279.4 mm) con variables reales para los sliders */
+.sheet {
+  --fs-header: 16px;
+  --fs-name: 18px;
+  --fs-antes: 18px;
+  --fs-ahora: 20px;
+  --fs-campana: 24px;
+  --logo-h: 60px;
+  --qr-size: 20mm;
+  --fs-badge: 250px;
+
+  width: 215.9mm;
+  height: 279.4mm;
+  min-height: 279.4mm;
+  max-height: 279.4mm;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+}
+
+/* Mitades exactas (139.7 mm = 50% de Carta 279.4 mm) */
+.sign-half {
+  height: 139.7mm;
+  min-height: 139.7mm;
+  max-height: 139.7mm;
+  padding: 9mm 15mm 8mm 15mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5mm;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+}
+
+.poster-top {
+  width: 100%;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.header-logo-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.header-logo-img {
+  max-height: var(--logo-h);
+  max-width: 90%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.header-logo-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.header-logo-text .title-campana {
+  font-size: var(--fs-campana);
+  font-weight: 400;
+  letter-spacing: 1px;
+  line-height: 1.1;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  text-transform: uppercase;
+  color: #111;
+}
+
+.header-logo-text .title-marca {
+  font-size: var(--fs-campana);
+  font-weight: 800;
+  letter-spacing: 1px;
+  line-height: 1.1;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  text-transform: uppercase;
+  color: #111;
+}
+
+/* Tabla de precios real (columnas siempre alineadas sin desplazamiento) */
+.poster-table {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.poster-price-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+}
+
+.col-head-spacer {
+  width: 100%;
+}
+
+th.col-head-antes,
+th.col-head-ahora {
+  font-size: var(--fs-header);
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #222;
+  text-align: right;
+  white-space: nowrap;
+  padding: 0 0 6px 22px;
+  width: 1%;
+}
+
+td.col-name {
+  font-size: var(--fs-name);
+  font-weight: 500;
+  color: #111;
+  text-align: left;
+  padding: 3px 16px 3px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  max-width: 0;
+  width: 100%;
+  line-height: 1.25;
+}
+
+td.col-antes {
+  font-size: var(--fs-antes);
+  font-weight: 400;
+  color: #222;
+  white-space: nowrap;
+  padding: 3px 0 3px 22px;
+  width: 1%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+td.col-ahora {
+  font-size: var(--fs-ahora);
+  font-weight: 800;
+  color: #000;
+  white-space: nowrap;
+  padding: 3px 0 3px 22px;
+  width: 1%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.price-cell {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.price-cell .cur {
+  flex-shrink: 0;
+}
+
+.price-cell .num {
+  text-align: right;
+}
+
+/* Caja QR oficial con borde negro (fiel a foto de tienda) */
+.poster-bottom {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.qr-banner-box {
+  border: 1.8px solid #111111;
+  padding: 3.5mm 8mm;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10mm;
+  background: #ffffff;
+}
+
+.qr-img {
+  width: var(--qr-size);
+  height: var(--qr-size);
+  display: block;
+  flex-shrink: 0;
+}
+
+.qr-banner-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  color: #111111;
+  line-height: 1.2;
+}
+
+.qr-title {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.qr-sub {
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  margin-top: 1px;
+}
+
+.qr-foot {
+  font-size: 12px;
+  font-weight: 400;
+  color: #222;
+  margin-top: 2px;
+}
+
+.footer-msg-only {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #222;
+  letter-spacing: 1.6px;
+  padding: 3mm 0;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+}
+
+/* Línea de corte fija exactamente a la mitad de Carta (139.7 mm) */
+.cut-line-fixed {
+  position: absolute;
+  top: 139.7mm;
+  left: 0;
+  width: 100%;
+  height: 0;
+  border-top: 1.5px dashed #888;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.cut-line-tag {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: white;
+  padding: 0 10px;
+  color: #777;
+  font-size: 10px;
+  letter-spacing: 1px;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+}
+
+/* Modo Hoja Completa (% Gigante) */
+.sheet.full-page-mode {
+  padding: 14mm 16mm;
+  justify-content: space-between;
+  gap: 6mm;
+}
+
+.full-header-container {
+  text-align: center;
+  width: 100%;
+}
+
+.full-title-prod {
+  font-size: 38px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  line-height: 1.15;
+  margin-bottom: 10px;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  color: #000;
+  word-break: break-word;
+}
+
+.full-subtitle-line {
+  border-top: 2.5px solid #000;
+  border-bottom: 2.5px solid #000;
+  padding: 8px 0;
+  margin: 4px 0 8px 0;
+  font-size: 26px;
+  font-weight: 400;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  letter-spacing: 1px;
+  color: #000;
+  text-transform: uppercase;
+}
+
+.full-big-badge {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  line-height: 0.85;
+  margin: 2mm 0;
+}
+
+.full-badge-num {
+  font-size: var(--fs-badge);
+  font-weight: 300;
+  letter-spacing: -8px;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  color: #000;
+}
+
+.full-badge-pct {
+  font-size: calc(var(--fs-badge) * 0.34);
+  font-weight: 300;
+  margin-left: 6px;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+  color: #000;
+}
+
+.full-table-container {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet.full-page-mode .qr-banner-box {
+  padding: 4mm 10mm;
+}
+
+.full-footer-note {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.8px;
+  color: #333;
+  margin-top: 4px;
+  font-family: 'Montserrat', Arial, Helvetica, sans-serif;
+}
+
+@media (max-width: 980px) {
+  body {
+    flex-direction: column;
+    height: auto;
+    overflow: auto;
+  }
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .preview-area {
+    padding: 12px;
+  }
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body {
+    background: white;
+    overflow: visible;
+    display: block;
+    height: auto;
+  }
+  .sidebar { display: none !important; }
+  .preview-area {
+    padding: 0 !important;
+    background: transparent !important;
+    display: block;
+  }
+  .sheet {
+    box-shadow: none !important;
+    width: 215.9mm !important;
+    height: 279.4mm !important;
+    min-height: 279.4mm !important;
+    max-height: 279.4mm !important;
+    page-break-after: avoid;
+    page-break-inside: avoid;
+    margin: 0 !important;
+    overflow: hidden !important;
+  }
+  .sign-half {
+    height: 139.7mm !important;
+    min-height: 139.7mm !important;
+    max-height: 139.7mm !important;
+    padding: 9mm 15mm 8mm 15mm !important;
+    overflow: hidden !important;
+  }
+  .sheet.full-page-mode {
+    padding: 14mm 16mm !important;
+  }
+  .cut-line-fixed {
+    top: 139.7mm !important;
+    border-top: 1.5px dashed #888 !important;
+  }
+  @page {
+    size: letter portrait;
+    margin: 0;
+  }
+}

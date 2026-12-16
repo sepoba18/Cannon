@@ -1,0 +1,20 @@
+[Unit]
+Description=Cannon Web Cotizador PWA (FastAPI)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/cannon
+EnvironmentFile=/srv/cannon/.env
+ExecStart=/srv/cannon/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8095 --workers 1
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/cannon/data
+
+[Install]
+WantedBy=multi-user.target
