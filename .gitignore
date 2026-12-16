@@ -1,20 +1,29 @@
+# Android / Gradle / IDE
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+.gradle/
+/build/
+app/build/
+.kotlin/
+.idea/
+/captures/
+.externalNativeBuild/
+.cxx/
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+
+# Local / Artefactos / Claves
+/local.properties
 local.properties
-__pycache__/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Datos y scripts de soporte local
+*.xlsx
+*.xls
+*.db
 *.py
-check_blob*.xlsx
-downloaded_from_azure.xlsx
+precios_azure.json
+CURRENT_TASK.md
+__pycache__/
 app/src/main/java/graphify-out/

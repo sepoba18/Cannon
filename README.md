@@ -1,32 +1,34 @@
-# Cannon: Catálogo Comercial y Cotizador Inteligente
+# Cannon — Catálogo Comercial y Cotizador Móvil (v2.5)
 
 <p align="center">
   <img src="https://img.shields.io/badge/Plataforma-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
-  <img src="https://img.shields.io/badge/Lenguaje-Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java" />
+  <img src="https://img.shields.io/badge/Lenguaje-Java_17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 17" />
   <img src="https://img.shields.io/badge/UI-Material_Design_3-757575?style=for-the-badge&logo=materialdesign&logoColor=white" alt="Material 3" />
   <img src="https://img.shields.io/badge/Gradle-Kotlin_DSL-02303A?style=for-the-badge&logo=gradle&logoColor=white" alt="Gradle" />
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-v2.5-1F4E79?style=for-the-badge" alt="v2.5" />
 </p>
 
-Aplicación móvil nativa para Android diseñada para el sector retail de descanso y hogar (colchones, plumones, sábanas, almohadas). Permite a vendedores y clientes consultar el catálogo completo, filtrar por categorías y calcular cotizaciones en vivo considerando plazas específicas y descuentos promocionales dinámicos.
+Aplicación móvil nativa para Android pensada para vendedores y equipos de tienda del rubro descanso y hogar (colchones, camas, plumones, sábanas, almohadas, toallas, alfombras y más). Permite consultar el catálogo oficial, escanear códigos de barra/SKU, comparar precios en vivo contra `cannonhome.cl` y calcular cotizaciones al instante en pesos chilenos (CLP).
+
+> **Nota:** La versión Web / PWA (`c.spirifly.app`) se mantiene en la rama `web`.
 
 ---
 
 ## Características Principales
 
 - **Cotizador Interactivo en Tiempo Real:**
-  - Búsqueda predictiva con `AutoCompleteTextView`.
-  - Selección dinámica de plazas mediante `ChipGroup` ("1 Plaza", "1.5 Plazas", "2 Plazas", "King", "Super King").
-  - Aplicación de descuentos rápidos (10%, 20%, 30% o porcentaje personalizado).
-  - Cálculo instantáneo de **Precio Base**, **Descuento Aplicado (%)**, **Ahorro ($ CLP)** y **Precio Final ($ CLP)**.
-
-- **Catálogo Visual y Filtros Avanzados:**
-  - Listado fluido basado en `RecyclerView` con tarjetas individuales por producto.
-  - Buscador reactivo en vivo con `TextWatcher`.
-  - Filtro por categorías con chips interactivos (*Todos*, *Colchones*, *Plumones*, *Almohadas*, *Sábanas*).
-
-- **Gestión y Registro de Nuevos Productos:**
-  - Modal interactivo con `BottomSheetDialog` para dar de alta productos y fijar precios por plaza.
-  - Persistencia de catálogo personalizado mediante `SharedPreferences` serializado en JSON.
+  - Búsqueda predictiva por nombre de producto.
+  - Selección dinámica de plazas y medidas mediante `ChipGroup`.
+  - Aplicación de descuentos rápidos, oficial o porcentaje personalizado con cálculo instantáneo de **Precio Base**, **Ahorro** y **Precio Final** (`CotizadorEngine`).
+- **Escáner SKU y Copia Rápida en 1 Toque:**
+  - Lector de códigos de barra en orientación vertical (`ZXing` + `PortraitCaptureActivity`).
+  - Visualización destacada del **SKU activo** en el cotizador y por tarjeta en el catálogo, con copia directa al portapapeles al tocarlo.
+- **Sincronización con Cannon Web (`c.spirifly.app`):**
+  - Sincronización en vivo con la API oficial (`CannonApiSyncManager`), caché local offline y respaldo de importación desde archivos Excel (`ExcelCatalogParser`).
+- **Comparativa en Vivo con `cannonhome.cl`:**
+  - Consulta de precios, descuentos y disponibilidad web (`CannonWebClient`) para contrastar con el catálogo de tienda.
+- **Catálogo Visual y Gestión Local:**
+  - Listado en `RecyclerView` con filtros por categoría, búsqueda en vivo por nombre o SKU, y creación/edición de productos locales.
 
 ---
 
@@ -34,34 +36,36 @@ Aplicación móvil nativa para Android diseñada para el sector retail de descan
 
 ```text
 app/src/main/java/com/example/cannon/
-├── ProductoItem.java        # Modelo de producto, manejo de plazas (HashMap) y cálculo de precios
-├── CatalogAdapter.java      # Adaptador de RecyclerView para renderizado de tarjetas
-└── MainActivity.java        # Controlador principal: navegación, cotizador, buscador y modales
+├── MainActivity.java            # Controlador principal: cotizador, escáner, web y modales
+├── CannonApiSyncManager.java    # Sincronización y autenticación contra c.spirifly.app
+├── CannonWebClient.java         # Consulta y comparativa de precios en cannonhome.cl
+├── CatalogRepository.java       # Persistencia local, caché offline e índices de SKU
+├── CatalogAdapter.java          # Adaptador RecyclerView del catálogo con copia de SKU
+├── CotizadorEngine.java         # Motor de cálculo de descuentos y precios en CLP
+├── ExcelCatalogParser.java      # Importación y parseo de planillas Excel
+├── PortraitCaptureActivity.java # Actividad de cámara vertical para escaneo ZXing
+└── ProductoItem.java            # Modelo de producto, plazas y SKUs de búsqueda
 ```
 
 ---
 
-## Stack Tecnológico
+## Requisitos y Compilación
 
-- **Lenguaje:** Java 17
-- **UI Toolkit:** Android Views (XML) con componentes Material 3 (`MaterialCardView`, `ChipGroup`, `ExtendedFloatingActionButton`, `BottomSheetDialog`)
-- **Persistencia:** `SharedPreferences` con serialización JSON
-- **Build System:** Gradle (Kotlin DSL - `build.gradle.kts`)
-
----
-
-## Instalación y Compilación
+- **Android Studio** (o Gradle CLI con **Java 17**)
+- **Android SDK:** `minSdk 23` · `targetSdk 36` · `compileSdk 36`
 
 1. Clonar el repositorio:
    ```bash
    git clone https://github.com/sepoba18/Cannon.git
    ```
-2. Abrir el proyecto en **Android Studio** (Hedgehog o superior recomendado).
-3. Sincronizar las dependencias con Gradle.
-4. Conectar un dispositivo físico o emulador con **Android 8.0 (API 26)** o superior.
-5. Compilar y ejecutar (`Run 'app'`).
+2. Abrir la carpeta raíz en **Android Studio** y esperar la sincronización de Gradle, o compilar por consola:
+   ```powershell
+   .\gradlew.bat assembleDebug
+   ```
+3. Instalar y ejecutar en un dispositivo Android físico o emulador.
 
 ---
 
 ## Autor
+
 Desarrollado por **Sebastián Orellana** ([@sepoba18](https://github.com/sepoba18)).
