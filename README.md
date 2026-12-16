@@ -10,11 +10,13 @@
 
 Aplicación móvil nativa para Android pensada para vendedores y equipos de tienda del rubro descanso y hogar (colchones, camas, plumones, sábanas, almohadas, toallas, alfombras y más). Permite consultar el catálogo oficial, escanear códigos de barra/SKU, comparar precios en vivo contra `cannonhome.cl` y calcular cotizaciones al instante en pesos chilenos (CLP).
 
-> **Nota:** La versión Web / PWA (`c.spirifly.app`) se mantiene en la rama `web`.
+> **Estructura Monorepo:** este repositorio reúne ambos proyectos en `main`:
+> - **[`android/`](android/)** — App nativa Android (v2.5, Java 17 / Material 3)
+> - **[`web/`](web/)** — Cannon Web PWA (`c.spirifly.app`, FastAPI + SQLite + Carteles QR)
 
 ---
 
-## Características Principales
+## Características Principales (App Android)
 
 - **Cotizador Interactivo en Tiempo Real:**
   - Búsqueda predictiva por nombre de producto.
@@ -35,21 +37,28 @@ Aplicación móvil nativa para Android pensada para vendedores y equipos de tien
 ## Estructura del Proyecto
 
 ```text
-app/src/main/java/com/example/cannon/
-├── MainActivity.java            # Controlador principal: cotizador, escáner, web y modales
-├── CannonApiSyncManager.java    # Sincronización y autenticación contra c.spirifly.app
-├── CannonWebClient.java         # Consulta y comparativa de precios en cannonhome.cl
-├── CatalogRepository.java       # Persistencia local, caché offline e índices de SKU
-├── CatalogAdapter.java          # Adaptador RecyclerView del catálogo con copia de SKU
-├── CotizadorEngine.java         # Motor de cálculo de descuentos y precios en CLP
-├── ExcelCatalogParser.java      # Importación y parseo de planillas Excel
-├── PortraitCaptureActivity.java # Actividad de cámara vertical para escaneo ZXing
-└── ProductoItem.java            # Modelo de producto, plazas y SKUs de búsqueda
+Cannon/
+├── android/                           # App Android nativa (Gradle + Java 17)
+│   └── app/src/main/java/com/example/cannon/
+│       ├── MainActivity.java
+│       ├── CannonApiSyncManager.java
+│       ├── CannonWebClient.java
+│       ├── CatalogRepository.java
+│       ├── CatalogAdapter.java
+│       ├── CotizadorEngine.java
+│       ├── ExcelCatalogParser.java
+│       ├── PortraitCaptureActivity.java
+│       └── ProductoItem.java
+└── web/                               # Cannon Web PWA (FastAPI + SQLite + Carteles QR)
+    ├── app/                           # Backend Python, auth, sesiones, proxy GraphQL
+    ├── static/                        # Frontend PWA + generador de carteles QR
+    ├── deploy/                        # systemd + cloudflared
+    └── tests/                         # Suite pytest
 ```
 
 ---
 
-## Requisitos y Compilación
+## Requisitos y Compilación (Android)
 
 - **Android Studio** (o Gradle CLI con **Java 17**)
 - **Android SDK:** `minSdk 23` · `targetSdk 36` · `compileSdk 36`
@@ -58,11 +67,14 @@ app/src/main/java/com/example/cannon/
    ```bash
    git clone https://github.com/sepoba18/Cannon.git
    ```
-2. Abrir la carpeta raíz en **Android Studio** y esperar la sincronización de Gradle, o compilar por consola:
+2. Abrir la carpeta `android/` en **Android Studio** y esperar la sincronización de Gradle, o compilar por consola:
    ```powershell
+   cd android
    .\gradlew.bat assembleDebug
    ```
 3. Instalar y ejecutar en un dispositivo Android físico o emulador.
+
+Para levantar o probar la versión web, revisa [`web/README.md`](web/README.md).
 
 ---
 

@@ -18,12 +18,24 @@ local.properties
 *.jks
 *.keystore
 
-# Datos y scripts de soporte local
+# Datos y scripts de soporte local / Web
+/*.py
 *.xlsx
 *.xls
 *.db
-*.py
+*.db-wal
+*.db-shm
+*.py[cod]
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+.pytest_cache/
+web/data/respaldos/
 precios_azure.json
 CURRENT_TASK.md
 __pycache__/
-app/src/main/java/graphify-out/
+android/app/src/main/java/graphify-out/
+android/app/build/
+android/local.properties
