@@ -384,6 +384,25 @@ async def crear_producto_manual(request: Request):
         conn.close()
 
 
+@app.post("/api/catalogo/imagen")
+async def guardar_imagen_catalogo(request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="JSON inválido")
+        sku = str(body.get("sku") or "").strip().upper()
+        image_url = str(body.get("image_url") or "").strip()
+        if not sku or not image_url.startswith(("https://", "http://")):
+            raise HTTPException(status_code=400, detail="SKU o image_url inválidos")
+        actualizado = catalogo.guardar_imagen_producto(conn, sku, image_url)
+        return {"ok": True, "actualizado": actualizado}
+    finally:
+        conn.close()
+
+
 async def _revalidar_en_segundo_plano(sku, nombre, plaza):
     resultados = await cannon_web.consultar_cannonhome_vivo(sku=sku, nombre=nombre, plaza=plaza)
     if resultados:

@@ -32,12 +32,13 @@
     <color name="saving_bg">#DCFCE7</color>
 
     <!-- Superficies y Fondos Limpios -->
-    <color name="background">#F7F8FA</color>
+    <color name="background">#F4F6FA</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_variant">#F1F5F9</color>
     <color name="surface_card_selected">#F0F7FF</color>
     <color name="card_stroke">#E2E8F0</color>
-    <color name="divider">#E4E9F0</color>
+    <color name="card_stroke_strong">#CBD5E1</color>
+    <color name="divider">#E2E8F0</color>
     <color name="chip_bg">#F1F5F9</color>
 
     <!-- Tipografía de Alto Contraste -->

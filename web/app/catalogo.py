@@ -229,11 +229,25 @@ def importar_excel_a_sqlite(conn, excel_path=None):
     }
 
 
+def guardar_imagen_producto(conn, sku, image_url):
+    """Guarda o actualiza la URL de imagen de un producto por SKU en SQLite."""
+    sku_clean = str(sku or "").strip().upper()
+    url_clean = str(image_url or "").strip()
+    if not sku_clean or not url_clean:
+        return False
+    cur = conn.execute(
+        "UPDATE productos SET image_url = ?, actualizado_en = ? WHERE UPPER(sku) = ?",
+        (url_clean, ahora_iso(), sku_clean),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def obtener_catalogo(conn):
     """Construye el catálogo agrupado por producto para la API pública de usuarios."""
     filas = conn.execute(
         """
-        SELECT sku, nombre, nombre_normalizado, categoria, plaza_codigo, precio_normal, descuento
+        SELECT sku, nombre, nombre_normalizado, categoria, plaza_codigo, precio_normal, descuento, image_url
         FROM productos
         WHERE estado = 'activo' AND revision_estado != 'rechazado'
         ORDER BY nombre ASC, plaza_codigo ASC
@@ -259,6 +273,7 @@ def obtener_catalogo(conn):
             "plaza": formatear_plaza(f["plaza_codigo"]),
             "precio_normal": f["precio_normal"],
             "descuento": f["descuento"],
+            "image_url": f["image_url"] or "",
         })
 
     return {

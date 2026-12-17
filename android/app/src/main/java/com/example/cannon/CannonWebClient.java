@@ -29,7 +29,7 @@ public class CannonWebClient {
     public static final String GRAPHQL_ENDPOINT = "https://cannonhome.cl/graphql";
     private static final int TIMEOUT_MS = 8000;
     private static final String PRODUCT_FIELDS =
-            "items { name sku url_key stock_status price_range { minimum_price { regular_price { value } final_price { value } discount { percent_off } } } }";
+            "items { name sku url_key stock_status small_image { url } image { url } price_range { minimum_price { regular_price { value } final_price { value } discount { percent_off } } } }";
     private static final Set<String> STOPWORDS_BUSQUEDA = new HashSet<>(Arrays.asList(
             "plaza", "plazas", "king", "super", "unica",
             "del", "las", "los", "con", "para", "room"
@@ -47,6 +47,7 @@ public class CannonWebClient {
         public final String sku;
         public final String nombreWeb;
         public final String urlProducto;
+        public final String imageUrl;
         public final double precioNormalWeb;
         public final double precioFinalWeb;
         public final double porcentajeDescuentoWeb;
@@ -60,9 +61,22 @@ public class CannonWebClient {
                 double precioFinalWeb,
                 double porcentajeDescuentoWeb,
                 boolean coincidenciaExactaSku) {
+            this(sku, nombreWeb, urlProducto, "", precioNormalWeb, precioFinalWeb, porcentajeDescuentoWeb, coincidenciaExactaSku);
+        }
+
+        public WebProductInfo(
+                String sku,
+                String nombreWeb,
+                String urlProducto,
+                String imageUrl,
+                double precioNormalWeb,
+                double precioFinalWeb,
+                double porcentajeDescuentoWeb,
+                boolean coincidenciaExactaSku) {
             this.sku = sku != null ? sku : "";
             this.nombreWeb = nombreWeb != null ? nombreWeb : "";
             this.urlProducto = urlProducto != null ? urlProducto : "";
+            this.imageUrl = imageUrl != null ? imageUrl : "";
             this.precioNormalWeb = precioNormalWeb;
             this.precioFinalWeb = precioFinalWeb;
             this.porcentajeDescuentoWeb = porcentajeDescuentoWeb;
@@ -330,8 +344,23 @@ public class CannonWebClient {
                 percentOff = ((regularPrice - finalPrice) / regularPrice) * 100.0;
             }
 
+            String imageUrl = "";
+            JSONObject imgObj = mejorItem.optJSONObject("image");
+            if (imgObj != null) {
+                imageUrl = imgObj.optString("url", "").trim();
+            }
+            if (imageUrl.isEmpty()) {
+                JSONObject smallImgObj = mejorItem.optJSONObject("small_image");
+                if (smallImgObj != null) {
+                    imageUrl = smallImgObj.optString("url", "").trim();
+                }
+            }
+            if (imageUrl.contains("placeholder")) {
+                imageUrl = "";
+            }
+
             boolean exactaSku = !skuTarget.isEmpty() && skuTarget.equalsIgnoreCase(sku);
-            return new WebProductInfo(sku, nombre, urlProducto, regularPrice, finalPrice, percentOff, exactaSku);
+            return new WebProductInfo(sku, nombre, urlProducto, imageUrl, regularPrice, finalPrice, percentOff, exactaSku);
         } catch (Exception e) {
             return null;
         }

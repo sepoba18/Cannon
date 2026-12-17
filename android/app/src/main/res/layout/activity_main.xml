@@ -236,23 +236,19 @@
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnEscanearSku"
-                                    style="@style/Widget.Material3.Button"
-                                    android:layout_width="56dp"
-                                    android:layout_height="56dp"
+                                    style="@style/Widget.Cannon.Button.Primary"
+                                    android:layout_width="54dp"
+                                    android:layout_height="54dp"
                                     android:layout_marginStart="10dp"
                                     android:contentDescription="Escanear SKU con Cámara"
                                     android:insetLeft="0dp"
-                                    android:insetTop="0dp"
                                     android:insetRight="0dp"
-                                    android:insetBottom="0dp"
                                     android:padding="0dp"
-                                    app:backgroundTint="@color/cannon_navy_dark"
-                                    app:cornerRadius="14dp"
+                                    app:cornerRadius="16dp"
                                     app:icon="@drawable/ic_qr_code_scanner"
                                     app:iconGravity="textStart"
                                     app:iconPadding="0dp"
-                                    app:iconSize="26dp"
-                                    app:iconTint="@color/white" />
+                                    app:iconSize="25dp" />
                             </LinearLayout>
 
                             <!-- Acciones Rápidas: Ver Catálogo Completo y Añadir Producto -->
@@ -264,47 +260,35 @@
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnVerTodosLosProductos"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    style="@style/Widget.Cannon.Button.Tonal"
                                     android:layout_width="0dp"
-                                    android:layout_height="40dp"
+                                    android:layout_height="44dp"
                                     android:layout_marginEnd="6dp"
                                     android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
+                                    android:minHeight="44dp"
                                     android:text="Ver catálogo"
-                                    android:textColor="@color/cannon_navy_dark"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"
+                                    android:textSize="12.5sp"
                                     app:cornerRadius="12dp"
                                     app:icon="@drawable/ic_inventory"
                                     app:iconGravity="textStart"
                                     app:iconPadding="6dp"
-                                    app:iconSize="16dp"
-                                    app:iconTint="@color/cannon_navy_dark"
-                                    app:strokeColor="@color/card_stroke"
-                                    app:strokeWidth="1dp" />
+                                    app:iconSize="17dp" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnAgregarProductoCotizador"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    style="@style/Widget.Cannon.Button.Outlined"
                                     android:layout_width="0dp"
-                                    android:layout_height="40dp"
+                                    android:layout_height="44dp"
                                     android:layout_marginStart="6dp"
                                     android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
+                                    android:minHeight="44dp"
                                     android:text="Añadir"
-                                    android:textColor="@color/cannon_navy_dark"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"
+                                    android:textSize="12.5sp"
                                     app:cornerRadius="12dp"
                                     app:icon="@drawable/ic_add"
                                     app:iconGravity="textStart"
                                     app:iconPadding="6dp"
-                                    app:iconSize="16dp"
-                                    app:iconTint="@color/cannon_navy_dark"
-                                    app:strokeColor="@color/card_stroke"
-                                    app:strokeWidth="1dp" />
+                                    app:iconSize="17dp" />
                             </LinearLayout>
 
                             <!-- Selector Interactivo de Plazas con Chips -->
@@ -435,19 +419,13 @@
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnFijarDescuentoLocal"
-                                    style="@style/Widget.Material3.Button"
+                                    style="@style/Widget.Cannon.Button.Primary"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="54dp"
+                                    android:layout_height="52dp"
                                     android:layout_marginStart="10dp"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:paddingHorizontal="16dp"
+                                    android:paddingHorizontal="18dp"
                                     android:text="Guardar %"
-                                    android:textColor="@color/white"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold"
-                                    app:backgroundTint="@color/cannon_navy_dark"
-                                    app:cornerRadius="14dp" />
+                                    android:textSize="13sp" />
                             </LinearLayout>
 
                         </LinearLayout>
@@ -477,6 +455,22 @@
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
+                                <com.google.android.material.imageview.ShapeableImageView
+                                    android:id="@+id/ivProductoResultado"
+                                    android:layout_width="76dp"
+                                    android:layout_height="76dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:background="@color/surface_variant"
+                                    android:clickable="true"
+                                    android:contentDescription="Imagen del producto"
+                                    android:focusable="true"
+                                    android:padding="2dp"
+                                    android:scaleType="centerCrop"
+                                    android:visibility="gone"
+                                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Cannon.ProductImage"
+                                    app:strokeColor="@color/card_stroke"
+                                    app:strokeWidth="1dp" />
+
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
@@ -491,7 +485,7 @@
                                         android:maxLines="2"
                                         android:text="Selecciona un producto"
                                         android:textColor="@color/text_primary"
-                                        android:textSize="18sp"
+                                        android:textSize="17.5sp"
                                         android:textStyle="bold" />
 
                                     <TextView
@@ -516,31 +510,22 @@
                                         android:paddingVertical="4dp"
                                         android:text="SKU: -"
                                         android:textColor="@color/cannon_navy_dark"
-                                        android:textSize="12.5sp"
+                                        android:textSize="12sp"
                                         android:textStyle="bold"
                                         android:visibility="gone" />
                                 </LinearLayout>
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnEditarProductoCotizador"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    style="@style/Widget.Cannon.Button.Compact"
                                     android:layout_width="wrap_content"
                                     android:layout_height="38dp"
                                     android:layout_marginStart="8dp"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:paddingHorizontal="14dp"
+                                    android:paddingHorizontal="12dp"
                                     android:text="Editar"
-                                    android:textColor="@color/cannon_navy_dark"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"
                                     android:visibility="gone"
-                                    app:cornerRadius="20dp"
                                     app:icon="@drawable/ic_edit"
-                                    app:iconSize="15dp"
-                                    app:iconTint="@color/cannon_navy_dark"
-                                    app:strokeColor="@color/card_stroke"
-                                    app:strokeWidth="1dp" />
+                                    app:iconSize="15dp" />
                             </LinearLayout>
 
                             <!-- Fila de Precio Base, Badge Descuento Rojo Cannon y Ahorro -->
@@ -797,19 +782,17 @@
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnConsultarWebManual"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    style="@style/Widget.Cannon.Button.Tonal"
                                     android:layout_width="match_parent"
-                                    android:layout_height="40dp"
+                                    android:layout_height="44dp"
                                     android:layout_marginTop="10dp"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
+                                    android:minHeight="44dp"
                                     android:text="Consultar en vivo en cannonhome.cl"
-                                    android:textColor="@color/cannon_navy_dark"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"
+                                    android:textSize="12.5sp"
                                     android:visibility="gone"
-                                    app:cornerRadius="20dp"
-                                    app:strokeColor="@color/cannon_navy" />
+                                    app:icon="@drawable/ic_search"
+                                    app:iconGravity="textStart"
+                                    app:iconSize="16dp" />
 
                                 <LinearLayout
                                     android:id="@+id/layoutAccionesWeb"
@@ -835,75 +818,53 @@
 
                                         <com.google.android.material.button.MaterialButton
                                             android:id="@+id/btnUsarDescuentoWeb"
-                                            style="@style/Widget.Material3.Button.TonalButton"
+                                            style="@style/Widget.Cannon.Button.Tonal"
                                             android:layout_width="0dp"
-                                            android:layout_height="44dp"
+                                            android:layout_height="46dp"
                                             android:layout_marginEnd="6dp"
                                             android:layout_weight="1"
-                                            android:insetTop="0dp"
-                                            android:insetBottom="0dp"
+                                            android:minHeight="46dp"
                                             android:paddingHorizontal="10dp"
-                                            android:text="Temporal"
-                                            android:textColor="@color/cannon_navy_dark"
-                                            android:textSize="13sp"
-                                            android:textStyle="bold"
-                                            app:backgroundTint="@color/cannon_navy_surface"
-                                            app:cornerRadius="22dp" />
+                                            android:text="Aplicar temp."
+                                            android:textSize="13sp" />
 
                                         <com.google.android.material.button.MaterialButton
                                             android:id="@+id/btnGuardarDescuentoWeb"
-                                            style="@style/Widget.Material3.Button"
+                                            style="@style/Widget.Cannon.Button.Primary"
                                             android:layout_width="0dp"
-                                            android:layout_height="44dp"
+                                            android:layout_height="46dp"
                                             android:layout_marginStart="6dp"
                                             android:layout_weight="1"
-                                            android:insetTop="0dp"
-                                            android:insetBottom="0dp"
+                                            android:minHeight="46dp"
                                             android:paddingHorizontal="10dp"
-                                            android:text="Fijo"
-                                            android:textColor="@color/white"
-                                            android:textSize="13sp"
-                                            android:textStyle="bold"
-                                            app:backgroundTint="@color/cannon_navy_dark"
-                                            app:cornerRadius="22dp" />
+                                            android:text="Fijar %"
+                                            android:textSize="13sp" />
                                     </LinearLayout>
 
                                     <com.google.android.material.button.MaterialButton
                                         android:id="@+id/btnVerEnWeb"
-                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        style="@style/Widget.Cannon.Button.Outlined"
                                         android:layout_width="match_parent"
-                                        android:layout_height="44dp"
+                                        android:layout_height="46dp"
                                         android:layout_marginTop="8dp"
-                                        android:insetTop="0dp"
-                                        android:insetBottom="0dp"
+                                        android:minHeight="46dp"
                                         android:paddingHorizontal="12dp"
                                         android:text="Abrir en cannonhome.cl"
-                                        android:textColor="@color/cannon_navy_dark"
-                                        android:textSize="13sp"
-                                        android:textStyle="bold"
-                                        app:cornerRadius="22dp"
-                                        app:strokeColor="@color/cannon_navy_dark"
-                                        app:strokeWidth="1.2dp" />
+                                        android:textSize="13sp" />
                                 </LinearLayout>
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnRegistrarSkuDesdeWeb"
-                                    style="@style/Widget.Material3.Button.TonalButton"
+                                    style="@style/Widget.Cannon.Button.Tonal"
                                     android:layout_width="match_parent"
-                                    android:layout_height="44dp"
+                                    android:layout_height="46dp"
                                     android:layout_marginTop="10dp"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
+                                    android:minHeight="46dp"
                                     android:text="Agregar producto con este SKU"
-                                    android:textColor="@color/cannon_navy_dark"
                                     android:textSize="13sp"
-                                    android:textStyle="bold"
                                     android:visibility="gone"
-                                    app:backgroundTint="@color/cannon_navy_surface"
-                                    app:cornerRadius="22dp"
                                     app:icon="@drawable/ic_add"
-                                    app:iconGravity="textStart"
-                                    app:iconTint="@color/cannon_navy_dark" />
+                                    app:iconGravity="textStart" />
                             </LinearLayout>
 
                         </LinearLayout>
@@ -960,23 +921,19 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnEscanearSkuCatalogo"
-                            style="@style/Widget.Material3.Button"
-                            android:layout_width="56dp"
-                            android:layout_height="56dp"
+                            style="@style/Widget.Cannon.Button.Primary"
+                            android:layout_width="54dp"
+                            android:layout_height="54dp"
                             android:layout_marginStart="10dp"
                             android:contentDescription="Escanear SKU con Cámara"
                             android:insetLeft="0dp"
-                            android:insetTop="0dp"
                             android:insetRight="0dp"
-                            android:insetBottom="0dp"
                             android:padding="0dp"
-                            app:backgroundTint="@color/cannon_navy_dark"
-                            app:cornerRadius="14dp"
+                            app:cornerRadius="16dp"
                             app:icon="@drawable/ic_qr_code_scanner"
                             app:iconGravity="textStart"
                             app:iconPadding="0dp"
-                            app:iconSize="26dp"
-                            app:iconTint="@color/white" />
+                            app:iconSize="25dp" />
                     </LinearLayout>
 
                     <TextView

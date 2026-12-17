@@ -62,10 +62,16 @@ public class ExcelCatalogParser {
     public static class SkuInfo {
         public final String producto;
         public final String plaza;
+        public final String imageUrl;
 
         public SkuInfo(String producto, String plaza) {
+            this(producto, plaza, "");
+        }
+
+        public SkuInfo(String producto, String plaza, String imageUrl) {
             this.producto = producto;
             this.plaza = plaza;
+            this.imageUrl = imageUrl != null ? imageUrl.trim() : "";
         }
     }
 

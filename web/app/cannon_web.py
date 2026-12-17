@@ -11,7 +11,7 @@ from app.db import ahora_iso, get_config
 GRAPHQL_ENDPOINT = "https://cannonhome.cl/graphql"
 TIMEOUT_SEG = 8.0
 PRODUCT_FIELDS = (
-    "items { name sku url_key stock_status "
+    "items { name sku url_key stock_status small_image { url } image { url } "
     "price_range { minimum_price { regular_price { value } final_price { value } discount { percent_off } } } }"
 )
 
@@ -220,6 +220,17 @@ def parsear_respuesta_graphql(data_json, sku_esperado="", nombre_esperado="", pl
 
         stock_ok = str(item.get("stock_status") or "").upper() == "IN_STOCK"
 
+        image_url = ""
+        img_obj = item.get("image")
+        if isinstance(img_obj, dict):
+            image_url = str(img_obj.get("url") or "").strip()
+        if not image_url:
+            small_obj = item.get("small_image")
+            if isinstance(small_obj, dict):
+                image_url = str(small_obj.get("url") or "").strip()
+        if "placeholder" in image_url:
+            image_url = ""
+
         puntaje = 0
         if sku_target and item_sku == sku_target:
             puntaje += 1000
@@ -237,6 +248,7 @@ def parsear_respuesta_graphql(data_json, sku_esperado="", nombre_esperado="", pl
                 "sku": item_sku,
                 "nombre": item_name,
                 "url": url_prod,
+                "image_url": image_url,
                 "precio_normal": round(regular),
                 "precio_oferta": round(final),
                 "descuento": round(dcto, 1),
@@ -444,6 +456,14 @@ def sincronizar_precio_en_catalogo(conn, item, sku_consulta="", plaza=""):
     sku_obj = str(sku_consulta or sku_item).strip().upper()
     if not sku_obj:
         return False
+
+    image_url = str(item.get("image_url") or "").strip()
+    if image_url:
+        conn.execute(
+            "UPDATE productos SET image_url = ? WHERE UPPER(sku) = ? AND (image_url IS NULL OR image_url = '')",
+            (image_url, sku_obj),
+        )
+        conn.commit()
 
     # Respetar precios especiales definidos para tienda
     if sku_obj in PRECIOS_ESPECIALES_TIENDA or sku_item in PRECIOS_ESPECIALES_TIENDA:

@@ -703,6 +703,21 @@ public class CatalogRepository {
         return mapaSkus.get(limpio);
     }
 
+    public synchronized String obtenerImagenUrl(String sku) {
+        if (sku == null || sku.trim().isEmpty()) return "";
+        ExcelCatalogParser.SkuInfo info = mapaSkus.get(sku.trim().toUpperCase(Locale.ROOT));
+        return (info != null && info.imageUrl != null) ? info.imageUrl : "";
+    }
+
+    public synchronized void actualizarImagenSku(String sku, String imageUrl) {
+        if (sku == null || sku.trim().isEmpty() || imageUrl == null || imageUrl.trim().isEmpty()) return;
+        String key = sku.trim().toUpperCase(Locale.ROOT);
+        ExcelCatalogParser.SkuInfo info = mapaSkus.get(key);
+        if (info != null) {
+            mapaSkus.put(key, new ExcelCatalogParser.SkuInfo(info.producto, info.plaza, imageUrl.trim()));
+        }
+    }
+
     public synchronized String obtenerSku(String nombre, String plaza) {
         return obtenerSkuExacto(nombre, plaza);
     }

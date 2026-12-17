@@ -1,11 +1,15 @@
 package com.example.cannon;
 
 import android.app.DatePickerDialog;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
@@ -32,6 +36,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -39,6 +46,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -121,6 +129,8 @@ public class MainActivity extends AppCompatActivity {
     private AutoCompleteTextView autoProducto;
     private LinearLayout layoutSelectorPlaza;
     private ChipGroup chipGroupPlazas, chipGroupCategorias;
+    private ShapeableImageView ivProductoResultado;
+    private String imagenProductoActualUrl = "";
     private TextView tvResumenProducto, tvResumenPlaza, tvResumenSku, tvPrecioBase, tvBadgeDescuento, tvAhorro, tvPrecioFinal;
     private TextInputEditText etDescuento;
     private MaterialButton btnFijarDescuentoLocal;
@@ -198,6 +208,10 @@ public class MainActivity extends AppCompatActivity {
         chipGroupPlazas = findViewById(R.id.chipGroupPlazas);
         chipGroupCategorias = findViewById(R.id.chipGroupCategorias);
         tvResumenProducto = findViewById(R.id.tvResumenProducto);
+        ivProductoResultado = findViewById(R.id.ivProductoResultado);
+        if (ivProductoResultado != null) {
+            ivProductoResultado.setOnClickListener(v -> mostrarDialogoImagenProducto());
+        }
         tvResumenPlaza = findViewById(R.id.tvResumenPlaza);
         tvResumenSku = findViewById(R.id.tvResumenSku);
         if (tvResumenSku != null) {
@@ -703,6 +717,7 @@ public class MainActivity extends AppCompatActivity {
         if (layoutComparativaWeb == null || webClient == null) return;
         if (productoSeleccionado == null || productoSeleccionado.isEmpty()) {
             layoutComparativaWeb.setVisibility(View.GONE);
+            cargarImagenProducto("");
             return;
         }
 
@@ -716,6 +731,8 @@ public class MainActivity extends AppCompatActivity {
         final String skuConsulta = skuActivo;
         final String nombreConsulta = modoSoloWeb ? "" : productoSeleccionado;
         final String plazaConsulta = plazaSeleccionada;
+        final String serverImgUrl = repository.obtenerImagenUrl(skuConsulta);
+        cargarImagenProducto(serverImgUrl);
 
         if (!forzar && !syncManager.debeConsultarWebAutomaticamente(skuConsulta, !modoSoloWeb)) {
             CannonApiSyncManager.CampanaInfo camp = syncManager.getCampanaInfo();
@@ -735,6 +752,21 @@ public class MainActivity extends AppCompatActivity {
             tvCompDiferencia.setText("Precio oficial sincronizado (sin consulta web)");
             layoutAccionesWeb.setVisibility(View.GONE);
             if (btnConsultarWebManual != null) btnConsultarWebManual.setVisibility(View.VISIBLE);
+
+            if (serverImgUrl.isEmpty()) {
+                webClient.consultarProducto(skuConsulta, nombreConsulta, plazaConsulta, new CannonWebClient.WebCallback() {
+                    @Override public void onIniciando() {}
+                    @Override public void onResultado(CannonWebClient.WebProductInfo info) {
+                        if (seq != consultaWebSeq || info.imageUrl.isEmpty()) return;
+                        String skuDestino = !skuConsulta.isEmpty() ? skuConsulta : info.sku;
+                        repository.actualizarImagenSku(skuDestino, info.imageUrl);
+                        syncManager.guardarImagenEnServidor(skuDestino, info.imageUrl);
+                        cargarImagenProducto(info.imageUrl);
+                    }
+                    @Override public void onNoEncontrado() {}
+                    @Override public void onError(String detalle) {}
+                });
+            }
             return;
         }
 
@@ -758,6 +790,14 @@ public class MainActivity extends AppCompatActivity {
             public void onResultado(CannonWebClient.WebProductInfo info) {
                 if (seq != consultaWebSeq) return;
                 ultimaInfoWeb = info;
+                if (!info.imageUrl.isEmpty()) {
+                    String skuDestino = !skuConsulta.isEmpty() ? skuConsulta : info.sku;
+                    if (serverImgUrl.isEmpty()) {
+                        repository.actualizarImagenSku(skuDestino, info.imageUrl);
+                        syncManager.guardarImagenEnServidor(skuDestino, info.imageUrl);
+                    }
+                    cargarImagenProducto(info.imageUrl);
+                }
                 syncManager.registrarValidacionWebHoy(skuConsulta.isEmpty() ? info.sku : skuConsulta);
                 String hora = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
                 tvEstadoWeb.setText((info.coincidenciaExactaSku ? "SKU Exacto" : "Por Nombre") + " · " + hora);
@@ -1931,6 +1971,59 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             Toast.makeText(this, "Error leyendo archivo: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void cargarImagenProducto(String url) {
+        if (ivProductoResultado == null) return;
+        String limpia = url != null ? url.trim() : "";
+        imagenProductoActualUrl = limpia;
+        if (limpia.isEmpty()) {
+            ivProductoResultado.setVisibility(View.GONE);
+            Glide.with(this).clear(ivProductoResultado);
+            return;
+        }
+        ivProductoResultado.setVisibility(View.VISIBLE);
+        Glide.with(this)
+                .load(limpia)
+                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .transition(DrawableTransitionOptions.withCrossFade(200))
+                .into(ivProductoResultado);
+    }
+
+    private void mostrarDialogoImagenProducto() {
+        if (imagenProductoActualUrl == null || imagenProductoActualUrl.isEmpty()) return;
+        Dialog dialog = new Dialog(this);
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_product_image, null);
+        dialog.setContentView(view);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    (int) (getResources().getDisplayMetrics().widthPixels * 0.92),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        TextView tvTitle = view.findViewById(R.id.tvDialogImageTitle);
+        TextView tvSub = view.findViewById(R.id.tvDialogImageSub);
+        ShapeableImageView ivFull = view.findViewById(R.id.ivDialogProductFull);
+        MaterialButton btnCerrar = view.findViewById(R.id.btnCerrarImagenProducto);
+
+        tvTitle.setText(productoSeleccionado != null && !productoSeleccionado.isEmpty()
+                ? productoSeleccionado
+                : (ultimaInfoWeb != null ? ultimaInfoWeb.nombreWeb : "Producto Cannon"));
+        String skuMostrar = !skuActivo.isEmpty() ? skuActivo : (ultimaInfoWeb != null ? ultimaInfoWeb.sku : "");
+        if (!skuMostrar.isEmpty()) {
+            tvSub.setVisibility(View.VISIBLE);
+            tvSub.setText("SKU: " + skuMostrar);
+        }
+
+        Glide.with(this)
+                .load(imagenProductoActualUrl)
+                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .transition(DrawableTransitionOptions.withCrossFade(200))
+                .into(ivFull);
+
+        btnCerrar.setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
     }
 
     @Override

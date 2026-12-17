@@ -408,7 +408,8 @@ public class CannonApiSyncManager {
                                 primerSet = true;
                             }
                             if (!sku.isEmpty()) {
-                                skuMap.put(sku, new ExcelCatalogParser.SkuInfo(nombre, plaza));
+                                String imageUrl = pObj.optString("image_url", "").trim();
+                                skuMap.put(sku, new ExcelCatalogParser.SkuInfo(nombre, plaza, imageUrl));
                             }
                         }
 
@@ -711,6 +712,40 @@ public class CannonApiSyncManager {
             if (obj.has("detail")) return obj.getString("detail");
         } catch (Exception ignored) {}
         return fallback;
+    }
+
+    public void guardarImagenEnServidor(String sku, String imageUrl) {
+        final String skuClean = sku != null ? sku.trim().toUpperCase(Locale.ROOT) : "";
+        final String urlClean = imageUrl != null ? imageUrl.trim() : "";
+        if (skuClean.isEmpty() || urlClean.isEmpty()) return;
+        final String token = getToken();
+        if (token.isEmpty()) return;
+
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(getBaseUrl() + "/api/catalogo/imagen");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(TIMEOUT_MS);
+                conn.setReadTimeout(TIMEOUT_MS);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+
+                JSONObject payload = new JSONObject();
+                payload.put("sku", skuClean);
+                payload.put("image_url", urlClean);
+                byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(bytes);
+                }
+                conn.getResponseCode();
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
     }
 
     public void shutdown() {

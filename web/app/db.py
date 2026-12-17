@@ -38,6 +38,7 @@ def init_db(db_path=None):
                 estado TEXT NOT NULL DEFAULT 'activo',
                 revision_estado TEXT NOT NULL DEFAULT 'aprobado',
                 autor TEXT,
+                image_url TEXT NOT NULL DEFAULT '',
                 creado_en TEXT NOT NULL,
                 actualizado_en TEXT NOT NULL
             );
@@ -93,6 +94,10 @@ def init_db(db_path=None):
             );
             """
         )
+
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(productos)").fetchall()}
+        if "image_url" not in cols:
+            conn.execute("ALTER TABLE productos ADD COLUMN image_url TEXT NOT NULL DEFAULT ''")
 
         defaults = {
             "campana_activa": "true" if config.CAMPANA_ACTIVA_DEFAULT else "false",
