@@ -32,8 +32,8 @@ android {
         applicationId = "com.example.cannon"
         minSdk = 23
         targetSdk = 36
-        versionCode = 9
-        versionName = "2.7"
+        versionCode = 10
+        versionName = "2.8"
 
         buildConfigField("String", "CANNON_API_BASE_URL", "\"https://c.spirifly.app\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

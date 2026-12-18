@@ -8,11 +8,20 @@ public class ProductoItem {
     private double descuento;
     private HashMap<String, Double> plazas;
     private String skusBusqueda = "";
+    private String imageUrl = "";
 
     public ProductoItem(String nombre, double descuento, HashMap<String, Double> plazas) {
         this.nombre = nombre;
         this.descuento = descuento;
         this.plazas = plazas != null ? plazas : new HashMap<>();
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl != null ? imageUrl.trim() : "";
     }
 
     public String getSkusBusqueda() {

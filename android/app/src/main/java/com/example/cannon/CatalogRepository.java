@@ -59,6 +59,7 @@ public class CatalogRepository {
     private final HashMap<String, ExcelCatalogParser.SkuInfo> mapaSkus = new HashMap<>();
     private final HashMap<String, String> mapaProductoPlazaASku = new HashMap<>();
     private final HashMap<String, String> mapaProductoASkus = new HashMap<>();
+    private final HashMap<String, String> mapaProductoAImagen = new HashMap<>();
     private final HashMap<String, Double> descuentosManuales = new HashMap<>();
     private final HashMap<String, ManualProductData> productosManuales = new HashMap<>();
     private final HashMap<String, ExcelCatalogParser.SkuInfo> skusManuales = new HashMap<>();
@@ -167,8 +168,9 @@ public class CatalogRepository {
                     if (item == null) continue;
                     String prod = item.optString("producto", "");
                     String pl = item.optString("plaza", "Única");
+                    String img = item.optString("image_url", "");
                     if (!prod.isEmpty()) {
-                        mapaSkus.put(sku, new ExcelCatalogParser.SkuInfo(prod, pl));
+                        mapaSkus.put(sku, new ExcelCatalogParser.SkuInfo(prod, pl, img));
                     }
                 }
             } catch (Exception e) {
@@ -395,6 +397,9 @@ public class CatalogRepository {
                         JSONObject item = new JSONObject();
                         item.put("producto", info.producto);
                         item.put("plaza", info.plaza);
+                        if (info.imageUrl != null && !info.imageUrl.isEmpty()) {
+                            item.put("image_url", info.imageUrl);
+                        }
                         skusObj.put(sku, item);
                     }
                 }
@@ -465,6 +470,7 @@ public class CatalogRepository {
             HashMap<String, Double> plazas = catalogoPrecios.get(nombre);
             ProductoItem item = new ProductoItem(nombre, desc, plazas);
             item.setSkusBusqueda(mapaProductoASkus.getOrDefault(nombre, ""));
+            item.setImageUrl(mapaProductoAImagen.getOrDefault(nombre, ""));
             lista.add(item);
         }
         return lista;
@@ -712,9 +718,12 @@ public class CatalogRepository {
     public synchronized void actualizarImagenSku(String sku, String imageUrl) {
         if (sku == null || sku.trim().isEmpty() || imageUrl == null || imageUrl.trim().isEmpty()) return;
         String key = sku.trim().toUpperCase(Locale.ROOT);
+        String urlLimpia = imageUrl.trim();
         ExcelCatalogParser.SkuInfo info = mapaSkus.get(key);
         if (info != null) {
-            mapaSkus.put(key, new ExcelCatalogParser.SkuInfo(info.producto, info.plaza, imageUrl.trim()));
+            mapaSkus.put(key, new ExcelCatalogParser.SkuInfo(info.producto, info.plaza, urlLimpia));
+            mapaProductoAImagen.put(info.producto, urlLimpia);
+            guardarEnCache();
         }
     }
 
@@ -873,11 +882,15 @@ public class CatalogRepository {
     private void reconstruirIndicesSku() {
         mapaProductoPlazaASku.clear();
         mapaProductoASkus.clear();
+        mapaProductoAImagen.clear();
         HashMap<String, StringBuilder> builders = new HashMap<>();
         for (String sku : mapaSkus.keySet()) {
             ExcelCatalogParser.SkuInfo info = mapaSkus.get(sku);
             if (info == null) continue;
             mapaProductoPlazaASku.put(claveProductoPlaza(info.producto, info.plaza), sku);
+            if (info.imageUrl != null && !info.imageUrl.isEmpty() && !mapaProductoAImagen.containsKey(info.producto)) {
+                mapaProductoAImagen.put(info.producto, info.imageUrl);
+            }
             StringBuilder sb = builders.get(info.producto);
             if (sb == null) {
                 sb = new StringBuilder();
