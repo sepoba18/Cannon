@@ -375,7 +375,13 @@ def test_api_v2_catalog_ofertas_disponibilidad_y_fotos(tmp_path, monkeypatch):
         cat_in = client.get("/api/catalog").json()
         assert sku.upper() not in cat_in["outOfStock"]
 
-        # 3. Foto multipart + /uploads/{filename} + DELETE
+        # 3. Foto multipart + /uploads/{filepath:path} + visibilidad en /api/catalogo (Android) + DELETE
+        cat_subdir = uploads_dir / "catalog"
+        cat_subdir.mkdir(parents=True, exist_ok=True)
+        (cat_subdir / "sample.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8 ")
+        assert client.get("/uploads/catalog/sample.webp").status_code == 200
+        assert client.get("/uploads/../test.db").status_code == 404
+
         png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
         r_photo = client.post(
             f"/api/products/{prod_id}/photo",
@@ -386,6 +392,16 @@ def test_api_v2_catalog_ofertas_disponibilidad_y_fotos(tmp_path, monkeypatch):
         assert photo_url.startswith("/uploads/")
         assert client.get(photo_url).status_code == 200
         assert client.get("/api/catalog").json()["customPhotos"][prod_id] == photo_url
+
+        # Android (/api/catalogo) debe recibir la URL pública absoluta
+        android_cat = client.get("/api/catalogo").json()
+        encontrada = False
+        for p in android_cat["productos"]:
+            for pl in p["plazas"]:
+                if pl["sku"] == sku:
+                    assert pl["image_url"] == f"{config.PUBLIC_BASE_URL}{photo_url}"
+                    encontrada = True
+        assert encontrada
 
         assert client.delete(f"/api/products/{prod_id}/photo").status_code == 200
         assert prod_id not in client.get("/api/catalog").json()["customPhotos"]

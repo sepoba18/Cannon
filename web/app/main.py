@@ -347,16 +347,19 @@ def get_catalogo(request: Request):
         conn.close()
 
 
-@app.get("/uploads/{filename}")
-def servir_upload(filename):
-    nombre = str(filename or "").strip()
-    if not nombre or "/" in nombre or "\\" in nombre or ".." in nombre:
+@app.get("/uploads/{filepath:path}")
+def servir_upload(filepath):
+    rel = str(filepath or "").strip().lstrip("/")
+    if not rel or "\\" in rel or ".." in rel.split("/"):
         raise HTTPException(status_code=404, detail="Archivo no encontrado.")
-    ruta = (config.UPLOADS_DIR / nombre).resolve()
     uploads_root = config.UPLOADS_DIR.resolve()
+    ruta = (uploads_root / rel).resolve()
     if uploads_root not in ruta.parents or not ruta.is_file():
         raise HTTPException(status_code=404, detail="Archivo no encontrado.")
-    return FileResponse(str(ruta))
+    return FileResponse(
+        str(ruta),
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
 
 
 @app.get("/api/catalog")

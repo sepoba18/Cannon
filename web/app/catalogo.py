@@ -249,6 +249,15 @@ def importar_excel_a_sqlite(conn, excel_path=None):
     }
 
 
+def _resolver_url_publica(url):
+    s = str(url or "").strip()
+    if not s:
+        return ""
+    if s.startswith("/uploads/"):
+        return f"{config.PUBLIC_BASE_URL}{s}"
+    return s
+
+
 def guardar_imagen_producto(conn, sku, image_url):
     """Guarda o actualiza la URL de imagen de un producto por SKU en SQLite."""
     sku_clean = str(sku or "").strip().upper()
@@ -259,6 +268,7 @@ def guardar_imagen_producto(conn, sku, image_url):
         "UPDATE productos SET image_url = ?, actualizado_en = ? WHERE UPPER(sku) = ?",
         (url_clean, ahora_iso(), sku_clean),
     )
+    _bump_etag_seq(conn)
     conn.commit()
     return cur.rowcount > 0
 
@@ -274,12 +284,17 @@ def obtener_catalogo(conn):
         """
     ).fetchall()
 
+    fotos_rows = conn.execute("SELECT producto_id, photo_url FROM fotos_producto").fetchall()
+    custom_photos = {r["producto_id"]: r["photo_url"] for r in fotos_rows if r["photo_url"]}
+
     productos_map = {}
     categorias_set = set()
 
     for f in filas:
         clave = f"{f['nombre']}||{f['categoria']}"
         categorias_set.add(f["categoria"])
+        prod_id = _construir_producto_id(f["categoria"], f["nombre"])
+        foto_final = custom_photos.get(prod_id) or (f["image_url"] or "")
         if clave not in productos_map:
             productos_map[clave] = {
                 "nombre": f["nombre"],
@@ -293,7 +308,7 @@ def obtener_catalogo(conn):
             "plaza": formatear_plaza(f["plaza_codigo"]),
             "precio_normal": f["precio_normal"],
             "descuento": f["descuento"],
-            "image_url": f["image_url"] or "",
+            "image_url": _resolver_url_publica(foto_final),
         })
 
     return {
@@ -640,6 +655,8 @@ def guardar_foto_producto(conn, producto_id, photo_url, autor=None):
         """,
         (str(producto_id).strip(), str(photo_url).strip(), autor, ts),
     )
+    version_actual = int(get_config(conn, "catalogo_version", "0") or 0) + 1
+    set_config(conn, "catalogo_version", str(version_actual))
     _bump_etag_seq(conn)
     conn.commit()
     return True
@@ -647,6 +664,8 @@ def guardar_foto_producto(conn, producto_id, photo_url, autor=None):
 
 def eliminar_foto_producto(conn, producto_id):
     cur = conn.execute("DELETE FROM fotos_producto WHERE producto_id = ?", (str(producto_id).strip(),))
+    version_actual = int(get_config(conn, "catalogo_version", "0") or 0) + 1
+    set_config(conn, "catalogo_version", str(version_actual))
     _bump_etag_seq(conn)
     conn.commit()
     return cur.rowcount > 0
