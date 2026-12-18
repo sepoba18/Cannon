@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 import html
 import io
+import re
+import uuid
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -341,6 +343,182 @@ def get_catalogo(request: Request):
     try:
         auth.obtener_usuario_actual(request, conn)
         return catalogo.obtener_catalogo(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/uploads/{filepath:path}")
+def servir_upload(filepath):
+    rel = str(filepath or "").strip().lstrip("/")
+    if not rel or "\\" in rel or ".." in rel.split("/"):
+        raise HTTPException(status_code=404, detail="Archivo no encontrado.")
+    uploads_root = config.UPLOADS_DIR.resolve()
+    ruta = (uploads_root / rel).resolve()
+    if uploads_root not in ruta.parents or not ruta.is_file():
+        raise HTTPException(status_code=404, detail="Archivo no encontrado.")
+    return FileResponse(
+        str(ruta),
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
+
+
+@app.get("/api/catalog")
+def get_catalog_v2(request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        version = db.get_config(conn, "catalogo_version", "0")
+        seq = db.get_config(conn, "catalogo_etag_seq", "0")
+        total = conn.execute(
+            "SELECT COUNT(*) AS c FROM productos WHERE estado = 'activo' AND revision_estado != 'rechazado'"
+        ).fetchone()["c"]
+        etag = f'"cannon-v{version}-s{seq}-n{total}"'
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
+        data = catalogo.obtener_catalogo_v2(conn)
+        return JSONResponse(content=data, headers={"ETag": etag})
+    finally:
+        conn.close()
+
+
+@app.put("/api/products/{product_id}/store-offer")
+async def put_store_offer(product_id, request: Request):
+    conn = db.get_connection()
+    try:
+        sesion = auth.obtener_usuario_actual(request, conn)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="JSON inválido.")
+        try:
+            price = float(body.get("price"))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Precio de oferta inválido.")
+        if price <= 0:
+            raise HTTPException(status_code=400, detail="El precio debe ser mayor a 0.")
+        note = str(body.get("note") or "").strip()[:120]
+        catalogo.guardar_oferta_tienda(conn, product_id, price, nota=note, autor=sesion["alias"])
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/products/{product_id}/store-offer")
+def delete_store_offer(product_id, request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        catalogo.eliminar_oferta_tienda(conn, product_id)
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.put("/api/variants/{sku}/availability")
+async def put_variant_availability(sku, request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="JSON inválido.")
+        agotado = bool(body.get("outOfStock"))
+        actualizado = catalogo.actualizar_disponibilidad_sku(conn, sku, agotado)
+        return {"ok": True, "actualizado": actualizado}
+    finally:
+        conn.close()
+
+
+@app.put("/api/products/{product_id}/size-availability")
+async def put_size_availability(product_id, request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="JSON inválido.")
+        size_label = str(body.get("size") or "").strip()
+        if not size_label:
+            raise HTTPException(status_code=400, detail="Medida/talla requerida.")
+        agotado = bool(body.get("outOfStock"))
+        count = catalogo.actualizar_disponibilidad_talla(conn, product_id, size_label, agotado)
+        return {"ok": True, "actualizados": count}
+    finally:
+        conn.close()
+
+
+@app.post("/api/products/{product_id}/photo")
+async def post_product_photo(product_id, request: Request):
+    conn = db.get_connection()
+    try:
+        sesion = auth.obtener_usuario_actual(request, conn)
+        ctype = (request.headers.get("content-type") or "").lower()
+
+        if "multipart/form-data" in ctype:
+            form = await request.form()
+            archivo = form.get("file")
+            if not archivo or not hasattr(archivo, "read"):
+                raise HTTPException(status_code=400, detail="Archivo de imagen requerido.")
+            nombre_orig = str(getattr(archivo, "filename", "") or "").lower()
+            ext = "." + nombre_orig.rsplit(".", 1)[-1] if "." in nombre_orig else ""
+            if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+                raise HTTPException(status_code=400, detail="Formato permitido: jpg, png o webp.")
+            contenido = await archivo.read()
+            if not contenido or len(contenido) > 8 * 1024 * 1024:
+                raise HTTPException(status_code=400, detail="Imagen vacía o mayor a 8 MB.")
+
+            slug = re.sub(r"[^a-z0-9-]+", "-", str(product_id).lower()).strip("-")[:48] or "producto"
+            nombre_archivo = f"{slug}_{uuid.uuid4().hex[:8]}{ext}"
+            config.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            (config.UPLOADS_DIR / nombre_archivo).write_bytes(contenido)
+            photo_url = f"/uploads/{nombre_archivo}"
+            catalogo.guardar_foto_producto(conn, product_id, photo_url, autor=sesion["alias"])
+            return {"ok": True, "photoUrl": photo_url}
+
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="JSON o archivo inválido.")
+        url_str = str(body.get("url") or "").strip()
+        if not url_str.startswith(("https://", "http://", "/uploads/", "data:image/")):
+            raise HTTPException(status_code=400, detail="URL de imagen inválida.")
+        catalogo.guardar_foto_producto(conn, product_id, url_str, autor=sesion["alias"])
+        return {"ok": True, "photoUrl": url_str}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/products/{product_id}/photo")
+def delete_product_photo(product_id, request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        catalogo.eliminar_foto_producto(conn, product_id)
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/sync/cannon-web")
+def sync_cannon_web_status(request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        total_web = conn.execute("SELECT COUNT(*) AS n FROM precios_web").fetchone()["n"]
+        max_row = conn.execute("SELECT MAX(revisado_en) AS last_sync FROM precios_web").fetchone()
+        updated_at = (
+            max_row["last_sync"]
+            if max_row and max_row["last_sync"]
+            else db.get_config(conn, "catalogo_actualizado_en", db.ahora_iso())
+        )
+        return {
+            "ok": True,
+            "source": "c.spirifly.app",
+            "updated_at": updated_at,
+            "skus_updated": total_web,
+        }
     finally:
         conn.close()
 

@@ -945,6 +945,13 @@ public class MainActivity extends AppCompatActivity {
             public void onEditar(ProductoItem producto) {
                 mostrarDialogoProducto(producto.getNombre(), null);
             }
+
+            @Override
+            public void onVerFoto(ProductoItem producto) {
+                String skusRaw = producto.getSkusBusqueda() != null ? producto.getSkusBusqueda().trim() : "";
+                String primerSku = !skusRaw.isEmpty() ? skusRaw.split("\\s+")[0] : "";
+                mostrarDialogoImagenProducto(producto.getImageUrl(), producto.getNombre(), primerSku);
+            }
         });
         rvCatalogo.setAdapter(adapterCatalogo);
 
@@ -1985,13 +1992,22 @@ public class MainActivity extends AppCompatActivity {
         ivProductoResultado.setVisibility(View.VISIBLE);
         Glide.with(this)
                 .load(limpia)
-                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .transition(DrawableTransitionOptions.withCrossFade(200))
                 .into(ivProductoResultado);
     }
 
     private void mostrarDialogoImagenProducto() {
-        if (imagenProductoActualUrl == null || imagenProductoActualUrl.isEmpty()) return;
+        String titulo = productoSeleccionado != null && !productoSeleccionado.isEmpty()
+                ? productoSeleccionado
+                : (ultimaInfoWeb != null ? ultimaInfoWeb.nombreWeb : "Producto Cannon");
+        String skuMostrar = !skuActivo.isEmpty() ? skuActivo : (ultimaInfoWeb != null ? ultimaInfoWeb.sku : "");
+        mostrarDialogoImagenProducto(imagenProductoActualUrl, titulo, skuMostrar);
+    }
+
+    private void mostrarDialogoImagenProducto(String url, String titulo, String skuMostrar) {
+        String limpia = url != null ? url.trim() : "";
+        if (limpia.isEmpty()) return;
         Dialog dialog = new Dialog(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_product_image, null);
         dialog.setContentView(view);
@@ -2007,18 +2023,15 @@ public class MainActivity extends AppCompatActivity {
         ShapeableImageView ivFull = view.findViewById(R.id.ivDialogProductFull);
         MaterialButton btnCerrar = view.findViewById(R.id.btnCerrarImagenProducto);
 
-        tvTitle.setText(productoSeleccionado != null && !productoSeleccionado.isEmpty()
-                ? productoSeleccionado
-                : (ultimaInfoWeb != null ? ultimaInfoWeb.nombreWeb : "Producto Cannon"));
-        String skuMostrar = !skuActivo.isEmpty() ? skuActivo : (ultimaInfoWeb != null ? ultimaInfoWeb.sku : "");
-        if (!skuMostrar.isEmpty()) {
+        tvTitle.setText(titulo != null && !titulo.isEmpty() ? titulo : "Producto Cannon");
+        if (skuMostrar != null && !skuMostrar.trim().isEmpty()) {
             tvSub.setVisibility(View.VISIBLE);
-            tvSub.setText("SKU: " + skuMostrar);
+            tvSub.setText("SKU: " + skuMostrar.trim());
         }
 
         Glide.with(this)
-                .load(imagenProductoActualUrl)
-                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .load(limpia)
+                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .transition(DrawableTransitionOptions.withCrossFade(200))
                 .into(ivFull);
 

@@ -39,6 +39,7 @@ def init_db(db_path=None):
                 revision_estado TEXT NOT NULL DEFAULT 'aprobado',
                 autor TEXT,
                 image_url TEXT NOT NULL DEFAULT '',
+                agotado INTEGER NOT NULL DEFAULT 0,
                 creado_en TEXT NOT NULL,
                 actualizado_en TEXT NOT NULL
             );
@@ -92,12 +93,29 @@ def init_db(db_path=None):
                 precio_oferta_nuevo REAL,
                 detectado_en TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS ofertas_tienda (
+                producto_id TEXT PRIMARY KEY,
+                precio_oferta REAL NOT NULL,
+                nota TEXT NOT NULL DEFAULT '',
+                autor TEXT,
+                actualizado_en TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS fotos_producto (
+                producto_id TEXT PRIMARY KEY,
+                photo_url TEXT NOT NULL,
+                autor TEXT,
+                actualizado_en TEXT NOT NULL
+            );
             """
         )
 
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(productos)").fetchall()}
         if "image_url" not in cols:
             conn.execute("ALTER TABLE productos ADD COLUMN image_url TEXT NOT NULL DEFAULT ''")
+        if "agotado" not in cols:
+            conn.execute("ALTER TABLE productos ADD COLUMN agotado INTEGER NOT NULL DEFAULT 0")
 
         defaults = {
             "campana_activa": "true" if config.CAMPANA_ACTIVA_DEFAULT else "false",
@@ -106,6 +124,7 @@ def init_db(db_path=None):
             "ttl_normal_horas": "12",
             "catalogo_version": "0",
             "catalogo_actualizado_en": "",
+            "catalogo_etag_seq": "0",
         }
         ts = ahora_iso()
         for k, v in defaults.items():

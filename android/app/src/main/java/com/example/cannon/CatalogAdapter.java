@@ -12,8 +12,12 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.imageview.ShapeableImageView;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,6 +28,7 @@ public class CatalogAdapter extends RecyclerView.Adapter<CatalogAdapter.ViewHold
     public interface OnProductoClickListener {
         void onCotizar(ProductoItem producto);
         void onEditar(ProductoItem producto);
+        void onVerFoto(ProductoItem producto);
     }
 
     private List<ProductoItem> listaOriginal = new ArrayList<>();
@@ -88,6 +93,26 @@ public class CatalogAdapter extends RecyclerView.Adapter<CatalogAdapter.ViewHold
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ProductoItem item = listaFiltrada.get(position);
         holder.tvNombre.setText(item.getNombre());
+
+        String imgUrl = item.getImageUrl() != null ? item.getImageUrl().trim() : "";
+        if (!imgUrl.isEmpty()) {
+            holder.ivFoto.setVisibility(View.VISIBLE);
+            Glide.with(holder.ivFoto)
+                    .load(imgUrl)
+                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                    .centerCrop()
+                    .transition(DrawableTransitionOptions.withCrossFade(150))
+                    .into(holder.ivFoto);
+            holder.ivFoto.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.onVerFoto(item);
+                }
+            });
+        } else {
+            Glide.with(holder.ivFoto).clear(holder.ivFoto);
+            holder.ivFoto.setVisibility(View.GONE);
+            holder.ivFoto.setOnClickListener(null);
+        }
 
         String skusRaw = item.getSkusBusqueda() != null ? item.getSkusBusqueda().trim() : "";
         if (!skusRaw.isEmpty()) {
@@ -159,12 +184,14 @@ public class CatalogAdapter extends RecyclerView.Adapter<CatalogAdapter.ViewHold
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
+        ShapeableImageView ivFoto;
         TextView tvNombre, tvDescuento, tvPlazas, tvSkus;
         ChipGroup chipGroupPlazas;
         MaterialButton btnCotizar, btnEditar;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
+            ivFoto = itemView.findViewById(R.id.ivItemFoto);
             tvNombre = itemView.findViewById(R.id.tvItemNombre);
             tvDescuento = itemView.findViewById(R.id.tvItemDescuento);
             tvPlazas = itemView.findViewById(R.id.tvItemPlazas);
