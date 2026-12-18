@@ -432,9 +432,10 @@
     } catch {}
   }
 
-  function enqueueMutation(key, kind, payload) {
+  function enqueueMutation(key, kind, payload, clientUpdatedAt) {
+    const ts = clientUpdatedAt || new Date().toISOString();
     const queue = readPendingQueue().filter((it) => it && it.key !== key);
-    queue.push({ key, kind, payload, queuedAt: new Date().toISOString() });
+    queue.push({ key, kind, payload: { ...(payload || {}), clientUpdatedAt: ts }, queuedAt: ts });
     writePendingQueue(queue);
   }
 
@@ -448,43 +449,56 @@
     return readPendingQueue().length;
   }
 
-  async function sendStoreOfferRequest(apiBase, productId, offerObj) {
+  function getPendingMutations() {
+    return readPendingQueue();
+  }
+
+  async function sendStoreOfferRequest(apiBase, productId, offerObj, clientUpdatedAt) {
+    const ts = clientUpdatedAt || new Date().toISOString();
     if (offerObj && offerObj.price > 0) {
       return apiFetch(`${apiBase}/api/products/${encodeURIComponent(productId)}/store-offer`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ price: offerObj.price, note: offerObj.note || "" }),
+        body: JSON.stringify({ price: offerObj.price, note: offerObj.note || "", clientUpdatedAt: ts }),
       });
     }
-    return apiFetch(`${apiBase}/api/products/${encodeURIComponent(productId)}/store-offer`, {
-      method: "DELETE",
-    });
+    return apiFetch(
+      `${apiBase}/api/products/${encodeURIComponent(productId)}/store-offer?clientUpdatedAt=${encodeURIComponent(ts)}`,
+      { method: "DELETE" }
+    );
   }
 
-  async function sendAvailabilityRequest(apiBase, sku, isOutOfStock) {
+  async function sendAvailabilityRequest(apiBase, sku, isOutOfStock, clientUpdatedAt) {
+    const ts = clientUpdatedAt || new Date().toISOString();
     return apiFetch(`${apiBase}/api/variants/${encodeURIComponent(sku)}/availability`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ outOfStock: Boolean(isOutOfStock) }),
+      body: JSON.stringify({ outOfStock: Boolean(isOutOfStock), clientUpdatedAt: ts }),
     });
   }
 
-  async function sendSizeAvailabilityRequest(apiBase, productId, size, isOutOfStock) {
+  async function sendSizeAvailabilityRequest(apiBase, productId, size, isOutOfStock, clientUpdatedAt) {
+    const ts = clientUpdatedAt || new Date().toISOString();
     return apiFetch(`${apiBase}/api/products/${encodeURIComponent(productId)}/size-availability`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ size, outOfStock: Boolean(isOutOfStock) }),
+      body: JSON.stringify({ size, outOfStock: Boolean(isOutOfStock), clientUpdatedAt: ts }),
     });
   }
 
-  async function sendPhotoRequest(apiBase, productId, fileObj, dataUrlOrUrl) {
+  async function sendPhotoRequest(apiBase, productId, fileObj, dataUrlOrUrl, clientUpdatedAt) {
+    const ts = clientUpdatedAt || new Date().toISOString();
     if (!fileObj && !dataUrlOrUrl) {
-      const res = await apiFetch(`${apiBase}/api/products/${encodeURIComponent(productId)}/photo`, { method: "DELETE" });
+      const res = await apiFetch(
+        `${apiBase}/api/products/${encodeURIComponent(productId)}/photo?clientUpdatedAt=${encodeURIComponent(ts)}`,
+        { method: "DELETE" }
+      );
       return res.ok ? { ok: true, photoUrl: null } : null;
     }
     if (fileObj) {
       const fd = new FormData();
       fd.append("file", fileObj);
+      fd.append("clientUpdatedAt", ts);
       const res = await apiFetch(`${apiBase}/api/products/${encodeURIComponent(productId)}/photo`, {
         method: "POST",
         body: fd,
@@ -499,7 +513,7 @@
       const res = await apiFetch(`${apiBase}/api/products/${encodeURIComponent(productId)}/photo`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: dataUrlOrUrl }),
+        body: JSON.stringify({ url: dataUrlOrUrl, clientUpdatedAt: ts }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -515,29 +529,73 @@
     const queue = readPendingQueue();
     if (!queue.length) return { flushed: 0, remaining: 0 };
 
+    const validItems = queue.filter((it) => it && it.kind && it.payload);
+    if (!validItems.length) {
+      writePendingQueue([]);
+      return { flushed: 0, remaining: 0 };
+    }
+
+    // Try atomic batch endpoint first so concurrent vendor edits merge additively in one round-trip
+    try {
+      const batchPayload = {
+        mutations: validItems.map((it) => ({
+          kind: it.kind,
+          productId: it.payload.productId || null,
+          sku: it.payload.sku || null,
+          size: it.payload.size || null,
+          outOfStock: typeof it.payload.isOutOfStock === "boolean" ? it.payload.isOutOfStock : null,
+          offerObj: it.payload.offerObj || null,
+          urlOrNull: Object.prototype.hasOwnProperty.call(it.payload, "urlOrNull") ? it.payload.urlOrNull : null,
+          clientUpdatedAt: it.payload.clientUpdatedAt || it.queuedAt || new Date().toISOString(),
+        })),
+      };
+      const res = await apiFetch(`${apiBase}/api/sync/mutations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(batchPayload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        writePendingQueue([]);
+        return {
+          flushed: validItems.length,
+          applied: data.applied || 0,
+          skippedStale: data.skippedStale || 0,
+          remaining: 0,
+        };
+      }
+      if (res.status !== 404 && res.status !== 405) {
+        return { flushed: 0, remaining: validItems.length };
+      }
+    } catch {
+      return { flushed: 0, remaining: validItems.length };
+    }
+
+    // Fallback for older server instances
     const remaining = [];
     let flushed = 0;
-    for (let i = 0; i < queue.length; i += 1) {
-      const item = queue[i];
-      if (!item || !item.kind || !item.payload) continue;
+    for (let i = 0; i < validItems.length; i += 1) {
+      const item = validItems[i];
+      const ts = item.payload.clientUpdatedAt || item.queuedAt;
       let ok = false;
       try {
         if (item.kind === "storeOffer") {
-          const res = await sendStoreOfferRequest(apiBase, item.payload.productId, item.payload.offerObj);
+          const res = await sendStoreOfferRequest(apiBase, item.payload.productId, item.payload.offerObj, ts);
           ok = res.ok;
         } else if (item.kind === "availability") {
-          const res = await sendAvailabilityRequest(apiBase, item.payload.sku, item.payload.isOutOfStock);
+          const res = await sendAvailabilityRequest(apiBase, item.payload.sku, item.payload.isOutOfStock, ts);
           ok = res.ok;
         } else if (item.kind === "sizeAvail") {
           const res = await sendSizeAvailabilityRequest(
             apiBase,
             item.payload.productId,
             item.payload.size,
-            item.payload.isOutOfStock
+            item.payload.isOutOfStock,
+            ts
           );
           ok = res.ok;
         } else if (item.kind === "photo") {
-          const sent = await sendPhotoRequest(apiBase, item.payload.productId, null, item.payload.urlOrNull);
+          const sent = await sendPhotoRequest(apiBase, item.payload.productId, null, item.payload.urlOrNull, ts);
           ok = Boolean(sent && sent.ok);
         }
       } catch {
@@ -618,21 +676,25 @@
   }
 
   async function saveStoreOffer(productId, offerObj) {
+    if (!productId) return;
+    const ts = new Date().toISOString();
     const apiBase = getApiBase();
-    if (apiBase === null || !productId) return;
+    if (apiBase === null) return;
     const key = `offer:${productId}`;
     try {
-      const res = await sendStoreOfferRequest(apiBase, productId, offerObj);
+      const res = await sendStoreOfferRequest(apiBase, productId, offerObj, ts);
       if (res.ok) {
         removeQueuedMutation(key);
-        return;
+        return { queued: false, updatedAt: ts };
       }
     } catch {}
-    enqueueMutation(key, "storeOffer", { productId, offerObj });
+    enqueueMutation(key, "storeOffer", { productId, offerObj }, ts);
+    return { queued: true, updatedAt: ts };
   }
 
   async function savePhoto(productId, fileObj, dataUrlOrUrl) {
     if (!productId) return null;
+    const ts = new Date().toISOString();
     const key = `photo:${productId}`;
 
     if (!dataUrlOrUrl && !fileObj) {
@@ -644,13 +706,13 @@
       const apiBase = getApiBase();
       if (apiBase !== null) {
         try {
-          const sent = await sendPhotoRequest(apiBase, productId, null, null);
+          const sent = await sendPhotoRequest(apiBase, productId, null, null, ts);
           if (sent && sent.ok) {
             removeQueuedMutation(key);
             return null;
           }
         } catch {}
-        enqueueMutation(key, "photo", { productId, urlOrNull: null });
+        enqueueMutation(key, "photo", { productId, urlOrNull: null }, ts);
       }
       return null;
     }
@@ -665,14 +727,14 @@
     const apiBase = getApiBase();
     if (apiBase !== null) {
       try {
-        const sent = await sendPhotoRequest(apiBase, productId, fileObj, dataUrlOrUrl);
+        const sent = await sendPhotoRequest(apiBase, productId, fileObj, dataUrlOrUrl, ts);
         if (sent && sent.ok) {
           removeQueuedMutation(key);
           return sent.photoUrl || nativeLocalUri;
         }
       } catch {}
       if (dataUrlOrUrl) {
-        enqueueMutation(key, "photo", { productId, urlOrNull: dataUrlOrUrl });
+        enqueueMutation(key, "photo", { productId, urlOrNull: dataUrlOrUrl }, ts);
       }
     }
     return nativeLocalUri;
@@ -681,30 +743,34 @@
   async function saveAvailability(sku, isOutOfStock) {
     const apiBase = getApiBase();
     if (apiBase === null || !sku) return;
+    const ts = new Date().toISOString();
     const cleanSku = String(sku).trim().toUpperCase();
     const key = `avail:${cleanSku}`;
     try {
-      const res = await sendAvailabilityRequest(apiBase, cleanSku, isOutOfStock);
+      const res = await sendAvailabilityRequest(apiBase, cleanSku, isOutOfStock, ts);
       if (res.ok) {
         removeQueuedMutation(key);
-        return;
+        return { queued: false, updatedAt: ts };
       }
     } catch {}
-    enqueueMutation(key, "availability", { sku: cleanSku, isOutOfStock: Boolean(isOutOfStock) });
+    enqueueMutation(key, "availability", { sku: cleanSku, isOutOfStock: Boolean(isOutOfStock) }, ts);
+    return { queued: true, updatedAt: ts };
   }
 
   async function saveSizeAvailability(productId, size, isOutOfStock) {
     const apiBase = getApiBase();
     if (apiBase === null || !productId || !size) return;
+    const ts = new Date().toISOString();
     const key = `sizeAvail:${productId}:${String(size).trim().toLowerCase()}`;
     try {
-      const res = await sendSizeAvailabilityRequest(apiBase, productId, size, isOutOfStock);
+      const res = await sendSizeAvailabilityRequest(apiBase, productId, size, isOutOfStock, ts);
       if (res.ok) {
         removeQueuedMutation(key);
-        return;
+        return { queued: false, updatedAt: ts };
       }
     } catch {}
-    enqueueMutation(key, "sizeAvail", { productId, size, isOutOfStock: Boolean(isOutOfStock) });
+    enqueueMutation(key, "sizeAvail", { productId, size, isOutOfStock: Boolean(isOutOfStock) }, ts);
+    return { queued: true, updatedAt: ts };
   }
 
   window.CannonSync = {
@@ -722,6 +788,7 @@
     fetchCatalog,
     flushPendingMutations,
     getPendingCount,
+    getPendingMutations,
     syncCannonWeb,
     saveStoreOffer,
     savePhoto,

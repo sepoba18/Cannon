@@ -161,10 +161,11 @@
     const s = String(rawSize || "").trim();
     if (!s) return "";
     const low = normalizeText(s);
-    if (low === "1,5 plazas" || low === "1.5 plazas" || low === "1.5") return "1.5";
-    if (low === "2 plazas" || low === "2.0 plazas" || low === "2") return "2.0";
-    if (low === "2,5 plazas" || low === "2.5 plazas" || low === "king") return "2.5";
-    if (low === "3 plazas" || low === "3.0 plazas" || low === "super king" || low === "superking") return "3.0";
+    if (low === "1 plaza" || low === "1.0 plazas" || low === "1") return "1 Plaza";
+    if (low === "1,5 plazas" || low === "1.5 plazas" || low === "1.5") return "1.5 Pl";
+    if (low === "2 plazas" || low === "2.0 plazas" || low === "2") return "2 Pl";
+    if (low === "2,5 plazas" || low === "2.5 plazas" || low === "king") return "King";
+    if (low === "3 plazas" || low === "3.0 plazas" || low === "super king" || low === "superking") return "Super King";
     if (low === "estandar" || low === "unico") return "";
     return s
       .replace(/\s*plazas?\b/gi, "")
@@ -183,27 +184,43 @@
       .trim();
     const size = formatShortSize(variant && variant.size);
     const label = size ? `${baseName} / ${size}` : baseName;
-    return label.length > 42 ? label.slice(0, 41).trim() + "…" : label;
+    return label.length > 54 ? label.slice(0, 53).trim() + "…" : label;
   }
 
-  function dedupeProductVariantsBySize(product, getPricingFn) {
+  function dedupeProductVariantsBySize(product, getPricingFn, options) {
+    const opts = options || {};
+    const preferredColorNorm = normalizeText(opts.preferredColor || "");
+    const isOut = (v) => Boolean(typeof opts.isOutOfStockFn === "function" && opts.isOutOfStockFn(v));
     const variants = (product && Array.isArray(product.variants) ? product.variants : []).slice();
     const seen = new Map();
     for (const v of variants) {
       const sizeKey = normalizeText(formatShortSize(v.size) || v.size || v.sku || "default");
       const pricing = typeof getPricingFn === "function" ? getPricingFn(product, v) : null;
+      const vColorMatch = preferredColorNorm ? normalizeText(v.color) === preferredColorNorm : false;
+      const vOut = isOut(v);
       const existing = seen.get(sizeKey);
       if (!existing) {
-        seen.set(sizeKey, { variant: v, pricing });
-      } else if (
-        pricing &&
-        existing.pricing &&
-        pricing.activeUnit < existing.pricing.activeUnit
-      ) {
-        seen.set(sizeKey, { variant: v, pricing });
+        seen.set(sizeKey, { variant: v, pricing, colorMatch: vColorMatch, isOut: vOut });
+      } else {
+        const take =
+          (vColorMatch && !existing.colorMatch) ||
+          (vColorMatch === existing.colorMatch && !vOut && existing.isOut) ||
+          (vColorMatch === existing.colorMatch &&
+            vOut === existing.isOut &&
+            pricing &&
+            existing.pricing &&
+            pricing.activeUnit < existing.pricing.activeUnit);
+        if (take) {
+          seen.set(sizeKey, { variant: v, pricing, colorMatch: vColorMatch, isOut: vOut });
+        }
       }
     }
-    return Array.from(seen.values());
+    let result = Array.from(seen.values()).map(({ variant, pricing }) => ({ variant, pricing }));
+    if (opts.skipOutOfStock && typeof opts.isOutOfStockFn === "function") {
+      const inStockOnly = result.filter((entry) => !isOut(entry.variant));
+      if (inStockOnly.length) result = inStockOnly;
+    }
+    return result;
   }
 
   function wrapLines(text, maxWidth, fontSize, isBold, maxLines) {
@@ -358,7 +375,11 @@
 
     h.drawLine(86, yBase + 106, 526, yBase + 106, TEAL, 1.0);
 
-    const rawTitle = String(sign.title || "Producto Cannon Home").trim();
+    const fallbackTitle =
+      sign.rows && sign.rows[0] && sign.rows[0].label
+        ? String(sign.rows[0].label).replace(/\s*\/\s*[^/]+$/, "").trim()
+        : "";
+    const rawTitle = String(sign.title || fallbackTitle || "Producto Cannon Home").trim();
     let titleSz = 29;
     let lines = wrapLines(rawTitle, 446, titleSz, false, 2);
     if (lines.length > 1) {
@@ -479,7 +500,11 @@
       h.drawImage(logoKey, CENTER_X - logoW / 2, 68, logoW, logoH);
     }
 
-    const rawTitle = String(sign.title || "Producto Cannon Home").trim();
+    const fallbackTitle =
+      sign.rows && sign.rows[0] && sign.rows[0].label
+        ? String(sign.rows[0].label).replace(/\s*\/\s*[^/]+$/, "").trim()
+        : "";
+    const rawTitle = String(sign.title || fallbackTitle || "Producto Cannon Home").trim();
     let titleSz = 35;
     let lines = wrapLines(rawTitle, 470, titleSz, false, 2);
     if (lines.length > 1) {
