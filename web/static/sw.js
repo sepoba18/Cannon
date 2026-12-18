@@ -1,13 +1,18 @@
-const CACHE_SHELL = "cannon-shell-v11";
-const CACHE_DATA = "cannon-data-v1";
+const CACHE_SHELL = "cannon-shell-v20";
+const CACHE_DATA = "cannon-data-v2";
 
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
-  "/static/styles.css?v=11",
-  "/static/app.js?v=11",
-  "/static/vendor/zxing/index.js",
-  "/static/vendor/zxing/zxing_reader.wasm",
+  "/static/styles.css?v=20",
+  "/static/auth-admin.css?v=1",
+  "/static/sound.js",
+  "/static/sync-bridge.js",
+  "/static/pdf-export.js",
+  "/static/sign-pdf.js",
+  "/static/app.js",
+  "/static/auth-admin.js",
+  "/static/vendor/zxing.min.js",
   "/static/icon.svg",
   "/static/icon-192.png",
   "/static/icon-512.png"
@@ -36,8 +41,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (url.origin !== self.location.origin) return;
 
-  // Catálogo: network-first con respaldo offline en Cache API
-  if (url.pathname === "/api/catalogo") {
+  if (url.pathname === "/api/catalogo" || url.pathname === "/api/catalog") {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
@@ -52,14 +56,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Rutas API, carteles y fichas públicas nunca se interceptan en SW
   if (
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/uploads/") ||
     url.pathname === "/carteles" ||
     url.pathname.startsWith("/p/")
   ) return;
 
-  // Shell estático: stale-while-revalidate
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)

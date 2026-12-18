@@ -315,3 +315,78 @@ def test_carteles_protegido_y_ficha_publica_qr(tmp_path, monkeypatch):
         assert r_qr.status_code == 200
         assert "image/svg+xml" in r_qr.headers.get("content-type", "")
         assert "<svg" in r_qr.text
+
+
+def test_api_v2_catalog_ofertas_disponibilidad_y_fotos(tmp_path, monkeypatch):
+    app = _crear_app_aislada(tmp_path, monkeypatch)
+    uploads_dir = tmp_path / "uploads"
+    monkeypatch.setattr(config, "UPLOADS_DIR", uploads_dir)
+
+    with TestClient(app) as client:
+        # Requiere autenticación
+        assert client.get("/api/catalog").status_code == 401
+        assert client.get("/static/auth-admin.js").status_code == 200
+        assert client.get("/static/assets/print/logo-cannon-home.jpg").status_code == 200
+
+        # Login usuario
+        assert client.post("/api/login", json={"clave": "clave-user", "alias": "Florida"}).status_code == 200
+
+        r_cat = client.get("/api/catalog")
+        assert r_cat.status_code == 200
+        etag1 = r_cat.headers.get("etag")
+        assert etag1
+        body = r_cat.json()
+        assert body["meta"]["totalSkus"] == 3269
+        assert len(body["categories"]) == 10
+        assert len(body["products"]) > 0
+
+        # If-None-Match -> 304
+        r_304 = client.get("/api/catalog", headers={"If-None-Match": etag1})
+        assert r_304.status_code == 304
+
+        primer_prod = body["products"][0]
+        prod_id = primer_prod["id"]
+        primera_var = primer_prod["variants"][0]
+        sku = primera_var["sku"]
+        size = primera_var["size"]
+
+        # 1. Oferta tienda PUT / DELETE
+        r_put_offer = client.put(
+            f"/api/products/{prod_id}/store-offer",
+            json={"price": 14990, "note": "Oferta Florida"},
+        )
+        assert r_put_offer.status_code == 200
+        r_cat2 = client.get("/api/catalog")
+        assert r_cat2.headers.get("etag") != etag1
+        assert r_cat2.json()["storeOffers"][prod_id] == {"price": 14990, "note": "Oferta Florida"}
+
+        assert client.delete(f"/api/products/{prod_id}/store-offer").status_code == 200
+        assert prod_id not in client.get("/api/catalog").json()["storeOffers"]
+
+        # 2. Disponibilidad por SKU y por talla
+        assert client.put(f"/api/variants/{sku}/availability", json={"outOfStock": True}).status_code == 200
+        cat_out = client.get("/api/catalog").json()
+        assert cat_out["outOfStock"].get(sku.upper()) is True
+
+        assert client.put(
+            f"/api/products/{prod_id}/size-availability",
+            json={"size": size, "outOfStock": False},
+        ).status_code == 200
+        cat_in = client.get("/api/catalog").json()
+        assert sku.upper() not in cat_in["outOfStock"]
+
+        # 3. Foto multipart + /uploads/{filename} + DELETE
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+        r_photo = client.post(
+            f"/api/products/{prod_id}/photo",
+            files={"file": ("foto.png", png_bytes, "image/png")},
+        )
+        assert r_photo.status_code == 200
+        photo_url = r_photo.json()["photoUrl"]
+        assert photo_url.startswith("/uploads/")
+        assert client.get(photo_url).status_code == 200
+        assert client.get("/api/catalog").json()["customPhotos"][prod_id] == photo_url
+
+        assert client.delete(f"/api/products/{prod_id}/photo").status_code == 200
+        assert prod_id not in client.get("/api/catalog").json()["customPhotos"]
+

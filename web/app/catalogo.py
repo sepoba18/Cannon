@@ -1,3 +1,4 @@
+import re
 import unicodedata
 import uuid
 from pathlib import Path
@@ -27,6 +28,25 @@ def normalizar_texto(texto):
     limpio = unicodedata.normalize("NFD", str(texto).strip().lower())
     sin_acentos = "".join(c for c in limpio if unicodedata.category(c) != "Mn")
     return " ".join(sin_acentos.split())
+
+
+def _slugify(texto):
+    limpio = normalizar_texto(texto)
+    slug = re.sub(r"[^a-z0-9]+", "-", limpio).strip("-")
+    return slug or "item"
+
+
+def _calcular_oferta_cannon(precio_normal, descuento):
+    if not descuento or descuento <= 0:
+        return int(round(precio_normal))
+    raw = float(precio_normal) * (1.0 - (float(descuento) / 100.0))
+    return max(0, int(round(raw / 100.0) * 100 - 10))
+
+
+def _bump_etag_seq(conn):
+    seq = int(get_config(conn, "catalogo_etag_seq", "0") or 0) + 1
+    set_config(conn, "catalogo_etag_seq", str(seq))
+    return seq
 
 
 def formatear_plaza(plaza_codigo):
@@ -414,3 +434,219 @@ def exportar_catalogo_excel_bytes(conn):
     wb.save(buf)
     buf.seek(0)
     return buf.getvalue()
+
+
+def _construir_producto_id(categoria, nombre):
+    return f"{_slugify(categoria)}-{_slugify(nombre)}"
+
+
+def obtener_catalogo_v2(conn):
+    """Construye el catálogo enriquecido para la nueva interfaz web."""
+    filas = conn.execute(
+        """
+        SELECT p.sku, p.nombre, p.nombre_normalizado, p.categoria, p.plaza_codigo,
+               p.precio_normal, p.descuento, p.image_url, p.agotado,
+               pw.precio_oferta AS web_price, pw.stock AS web_stock
+        FROM productos p
+        LEFT JOIN (
+            SELECT UPPER(sku) AS sku_upper, MAX(precio_oferta) AS precio_oferta, MAX(stock) AS stock
+            FROM precios_web
+            GROUP BY UPPER(sku)
+        ) pw ON UPPER(p.sku) = pw.sku_upper
+        WHERE p.estado = 'activo' AND p.revision_estado != 'rechazado'
+        ORDER BY p.categoria ASC, p.nombre ASC, p.precio_normal ASC, p.plaza_codigo ASC
+        """
+    ).fetchall()
+
+    ofertas_rows = conn.execute(
+        "SELECT producto_id, precio_oferta, nota FROM ofertas_tienda"
+    ).fetchall()
+    store_offers = {
+        r["producto_id"]: {
+            "price": int(round(float(r["precio_oferta"]))),
+            "note": r["nota"] or "",
+        }
+        for r in ofertas_rows
+    }
+
+    fotos_rows = conn.execute(
+        "SELECT producto_id, photo_url FROM fotos_producto"
+    ).fetchall()
+    custom_photos = {r["producto_id"]: r["photo_url"] for r in fotos_rows if r["photo_url"]}
+
+    categorias_map = {}
+    productos_map = {}
+    out_of_stock = {}
+
+    for f in filas:
+        cat_label = str(f["categoria"] or "Otros").strip() or "Otros"
+        cat_id = _slugify(cat_label)
+        if cat_id not in categorias_map:
+            categorias_map[cat_id] = cat_label
+
+        prod_id = _construir_producto_id(cat_label, f["nombre"])
+        if prod_id not in productos_map:
+            productos_map[prod_id] = {
+                "id": prod_id,
+                "name": f["nombre"],
+                "category": cat_id,
+                "brand": "Cannon",
+                "image": custom_photos.get(prod_id, ""),
+                "hasPacks": False,
+                "defaultStoreOffer": store_offers.get(prod_id),
+                "description": {"summary": "", "highlights": [], "specs": []},
+                "variants": [],
+            }
+
+        sku_upper = str(f["sku"] or "").strip().upper()
+        agotado = bool(f["agotado"])
+        if agotado and sku_upper:
+            out_of_stock[sku_upper] = True
+
+        img_url = str(f["image_url"] or "").strip()
+        if img_url and not productos_map[prod_id]["image"]:
+            productos_map[prod_id]["image"] = img_url
+
+        pvp = int(round(float(f["precio_normal"] or 0)))
+        dcto = float(f["descuento"] or 0)
+        promo_price = _calcular_oferta_cannon(pvp, dcto)
+        web_price_raw = f["web_price"]
+        web_price = int(round(float(web_price_raw))) if web_price_raw and float(web_price_raw) > 0 else promo_price
+
+        productos_map[prod_id]["variants"].append({
+            "sku": f["sku"],
+            "color": "Único",
+            "hex": "#D8CFC4",
+            "size": formatear_plaza(f["plaza_codigo"]),
+            "stock": 0 if agotado else 1,
+            "outOfStock": agotado,
+            "pvp": pvp,
+            "promoPrice": promo_price,
+            "webPrice": web_price,
+            "image": img_url,
+            "gallery": [img_url] if img_url else [],
+        })
+
+    version = int(get_config(conn, "catalogo_version", "0") or 0)
+    actualizado_en = get_config(conn, "catalogo_actualizado_en", "") or ahora_iso()
+    campana_activa = get_config(conn, "campana_activa", "true") == "true"
+    campana_nombre = get_config(conn, "campana_nombre", config.CAMPANA_NOMBRE_DEFAULT)
+
+    max_web_row = conn.execute("SELECT MAX(revisado_en) AS last_sync FROM precios_web").fetchone()
+    last_sync_at = (max_web_row["last_sync"] if max_web_row and max_web_row["last_sync"] else actualizado_en)
+
+    categories = [
+        {"id": cid, "label": label}
+        for cid, label in sorted(categorias_map.items(), key=lambda x: x[1])
+    ]
+    products = list(productos_map.values())
+
+    return {
+        "meta": {
+            "catalogBuildId": f"sqlite-v{version}",
+            "store": "Cannon Home",
+            "promoCampaign": campana_nombre if campana_activa else "",
+            "updatedAt": actualizado_en,
+            "sourceSummary": f"{len(products)} productos · {len(filas)} códigos",
+            "totalFamilies": len(products),
+            "totalSkus": len(filas),
+            "version": version,
+        },
+        "categories": categories,
+        "products": products,
+        "storeOffers": store_offers,
+        "customPhotos": custom_photos,
+        "outOfStock": out_of_stock,
+        "lastSyncAt": last_sync_at,
+    }
+
+
+def guardar_oferta_tienda(conn, producto_id, precio_oferta, nota="", autor=None):
+    ts = ahora_iso()
+    conn.execute(
+        """
+        INSERT INTO ofertas_tienda (producto_id, precio_oferta, nota, autor, actualizado_en)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(producto_id) DO UPDATE SET
+            precio_oferta = excluded.precio_oferta,
+            nota = excluded.nota,
+            autor = excluded.autor,
+            actualizado_en = excluded.actualizado_en
+        """,
+        (str(producto_id).strip(), round(float(precio_oferta)), str(nota or "").strip(), autor, ts),
+    )
+    _bump_etag_seq(conn)
+    conn.commit()
+    return True
+
+
+def eliminar_oferta_tienda(conn, producto_id):
+    cur = conn.execute("DELETE FROM ofertas_tienda WHERE producto_id = ?", (str(producto_id).strip(),))
+    _bump_etag_seq(conn)
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def actualizar_disponibilidad_sku(conn, sku, agotado):
+    sku_clean = str(sku or "").strip().upper()
+    if not sku_clean:
+        return False
+    cur = conn.execute(
+        "UPDATE productos SET agotado = ?, actualizado_en = ? WHERE UPPER(sku) = ?",
+        (1 if agotado else 0, ahora_iso(), sku_clean),
+    )
+    _bump_etag_seq(conn)
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def actualizar_disponibilidad_talla(conn, producto_id, size_label, agotado):
+    pid_target = str(producto_id or "").strip()
+    size_target = str(size_label or "").strip().lower()
+    if not pid_target or not size_target:
+        return 0
+    filas = conn.execute(
+        "SELECT sku, nombre, categoria, plaza_codigo FROM productos WHERE estado = 'activo' AND revision_estado != 'rechazado'"
+    ).fetchall()
+    skus_objetivo = [
+        f["sku"]
+        for f in filas
+        if _construir_producto_id(f["categoria"], f["nombre"]) == pid_target
+        and formatear_plaza(f["plaza_codigo"]).strip().lower() == size_target
+    ]
+    if not skus_objetivo:
+        return 0
+    ts = ahora_iso()
+    flag = 1 if agotado else 0
+    conn.executemany(
+        "UPDATE productos SET agotado = ?, actualizado_en = ? WHERE sku = ?",
+        [(flag, ts, s) for s in skus_objetivo],
+    )
+    _bump_etag_seq(conn)
+    conn.commit()
+    return len(skus_objetivo)
+
+
+def guardar_foto_producto(conn, producto_id, photo_url, autor=None):
+    ts = ahora_iso()
+    conn.execute(
+        """
+        INSERT INTO fotos_producto (producto_id, photo_url, autor, actualizado_en)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(producto_id) DO UPDATE SET
+            photo_url = excluded.photo_url,
+            autor = excluded.autor,
+            actualizado_en = excluded.actualizado_en
+        """,
+        (str(producto_id).strip(), str(photo_url).strip(), autor, ts),
+    )
+    _bump_etag_seq(conn)
+    conn.commit()
+    return True
+
+
+def eliminar_foto_producto(conn, producto_id):
+    cur = conn.execute("DELETE FROM fotos_producto WHERE producto_id = ?", (str(producto_id).strip(),))
+    _bump_etag_seq(conn)
+    conn.commit()
+    return cur.rowcount > 0

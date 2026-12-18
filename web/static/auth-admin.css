@@ -1,0 +1,180 @@
+.cannon-login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(23, 20, 19, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.cannon-login-overlay[hidden] {
+  display: none;
+}
+
+.cannon-login-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--surface, #faf7f4);
+  color: var(--on-surface, #1f1b18);
+  border: 1px solid var(--outline-variant, #e4dcd3);
+  border-radius: 24px;
+  padding: 28px 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+}
+
+.cannon-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.cannon-login-brand h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.cannon-login-brand p {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.cannon-login-form,
+.cannon-grid-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cannon-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cannon-field input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--outline-variant, #d4cac0);
+  background: var(--surface-low, #f3ede6);
+  color: inherit;
+  font: inherit;
+}
+
+.cannon-login-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(186, 26, 26, 0.12);
+  color: #b3261e;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.cannon-btn-full {
+  width: 100%;
+  justify-content: center;
+}
+
+.cannon-admin-dialog {
+  max-width: 720px;
+  width: min(94vw, 720px);
+}
+
+.cannon-admin-sheet {
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.cannon-admin-body {
+  padding: 16px 20px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cannon-admin-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cannon-admin-section {
+  background: var(--surface-low, #f3ede6);
+  border: 1px solid var(--outline-variant, #e4dcd3);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cannon-admin-section h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.cannon-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.cannon-inline-form input[type="text"] {
+  flex: 1 1 200px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--outline-variant, #d4cac0);
+  background: var(--surface, #faf7f4);
+  color: inherit;
+  font: inherit;
+}
+
+.cannon-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.cannon-admin-note {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.82;
+}
+
+.cannon-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cannon-admin-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface, #faf7f4);
+  border: 1px solid var(--outline-variant, #e4dcd3);
+  font-size: 0.85rem;
+}
+
+.cannon-admin-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}

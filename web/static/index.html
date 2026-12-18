@@ -1,407 +1,1406 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="color-scheme" content="light dark">
-  <script>
-    try {
-      const saved = localStorage.getItem("cannon_theme");
-      if (saved === "light" || saved === "dark") {
-        document.querySelector('meta[name="color-scheme"]').content = saved;
-      }
-    } catch (_) {}
-  </script>
-  <meta name="theme-color" content="#0f2d52">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Cannon">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <title>Cannon — Cotizador</title>
-  <link rel="stylesheet" href="/static/styles.css?v=11">
-</head>
-<body>
-  <!-- Vista Login -->
-  <main id="loginView" class="login-shell" hidden>
-    <section class="login-card" aria-labelledby="loginTitle">
-      <div class="login-brand">
-        <img src="/static/icon.svg" alt="" width="48" height="48" class="brand-logo">
-        <div>
-          <h1 id="loginTitle">Cannon</h1>
-          <p class="muted">Cotizador comercial</p>
-        </div>
-      </div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#8B2635" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cannon" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Cannon Home · Consulta de Precios</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("cannon-theme") || "light";
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) {
+            meta.content = pref === "dark" ? "dark" : pref === "light" ? "light" : "light dark";
+          }
+          document.documentElement.dataset.themePref = pref;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/static/styles.css?v=20" />
+    <link rel="stylesheet" href="/static/auth-admin.css?v=1" />
+  </head>
+  <body>
+    <div id="appViewport" class="app-viewport" data-frame="full">
+      <div id="appShell" class="app-shell">
+        <!-- Navigation Rail (Landscape) / Bottom Bar (Portrait) -->
+        <nav class="nav-rail" aria-label="Navegación principal">
+          <button
+            type="button"
+            class="brand-mark"
+            id="brandHomeBtn"
+            aria-label="Cannon Home · Volver al inicio"
+            title="Volver al inicio del catálogo"
+          >
+            <svg viewBox="0 0 40 40" width="28" height="28" aria-hidden="true">
+              <path
+                d="M27.6 13.8a10 10 0 1 0 0 12.4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3.6"
+                stroke-linecap="round"
+              />
+              <circle cx="29.2" cy="20" r="2.2" fill="currentColor" />
+            </svg>
+          </button>
 
-      <form id="loginForm" class="stack-md" novalidate>
-        <div class="field">
-          <label for="loginAlias">Tu nombre o alias</label>
-          <input id="loginAlias" name="alias" type="text" autocomplete="name" maxlength="40" placeholder="Ej. Pedro" required>
-        </div>
-        <div class="field">
-          <label for="loginClave">Clave de acceso</label>
-          <input id="loginClave" name="clave" type="password" autocomplete="current-password" placeholder="Ingresa la clave" required>
-        </div>
-        <p id="loginError" class="error-banner" role="alert" hidden></p>
-        <button id="loginBtn" type="submit" class="btn btn-primary btn-full">Entrar</button>
-      </form>
-    </section>
-  </main>
+          <div class="nav-items" role="tablist" aria-label="Vistas">
+            <button
+              type="button"
+              class="nav-item is-active"
+              data-view="catalog"
+              role="tab"
+              aria-selected="true"
+            >
+              <span class="nav-pill">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+              </span>
+              <span class="nav-label">Catálogo</span>
+            </button>
 
-  <!-- Vista App Principal -->
-  <div id="appView" class="app-shell" hidden>
-    <header class="top-bar">
-      <div class="top-bar-left">
-        <img src="/static/icon.svg" alt="" width="34" height="34" class="brand-logo-sm">
-        <div class="top-brand-text">
-          <span class="top-title">Cannon</span>
-          <span id="syncStatus" class="sync-meta">Cargando…</span>
-        </div>
-      </div>
-      <div class="top-bar-actions">
-        <a href="/carteles" class="icon-btn" title="Generador de Carteles PDF + QR" aria-label="Generador de Carteles">🖨️</a>
-        <button id="themeToggleBtn" type="button" class="icon-btn" title="Cambiar tema" aria-label="Cambiar tema">
-          <span id="themeIcon" aria-hidden="true">◐</span>
-        </button>
-        <button id="logoutBtn" type="button" class="user-pill" title="Cerrar sesión">
-          <span id="userAliasLabel">Salir</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        </button>
-      </div>
-    </header>
+            <button
+              type="button"
+              class="nav-item"
+              data-view="signs"
+              role="tab"
+              aria-selected="false"
+              aria-label="Crear carteles de precios para imprimir"
+            >
+              <span class="nav-pill">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path
+                    d="M6 8V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V8M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A2.5 2.5 0 0 1 5.5 8h13A2.5 2.5 0 0 1 21 10.5v5a1.5 1.5 0 0 1-1.5 1.5H18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <rect x="6.5" y="13.5" width="11" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+                <span class="nav-badge is-subtle" id="signsNavBadge" hidden>0</span>
+              </span>
+              <span class="nav-label">Carteles</span>
+            </button>
 
-    <main class="main-content">
-      <div id="campanaBadge" class="campana-banner" hidden></div>
-
-      <!-- TAB 1: COTIZADOR -->
-      <section id="tabCotizador" class="tab-panel" aria-labelledby="navCotizador">
-        <div class="card stack-sm">
-          <div class="search-row">
-            <div class="search-input-wrap">
-              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input id="cotSearchInput" class="has-left-icon" type="search" placeholder="Buscar producto o SKU…" autocomplete="off" aria-label="Buscar producto o SKU">
-              <button id="cotClearBtn" type="button" class="clear-btn" aria-label="Limpiar búsqueda" hidden>✕</button>
-            </div>
-            <button id="scanSkuBtn" type="button" class="btn btn-tonal scan-btn" title="Escanear código de barras SKU" aria-label="Escanear código SKU">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="11" y1="8" x2="11" y2="16"/><line x1="15" y1="8" x2="15" y2="16"/><line x1="17" y1="8" x2="17" y2="16"/></svg>
-              <span class="hide-xs">SKU</span>
+            <button
+              type="button"
+              class="nav-item"
+              id="navCartBtn"
+              aria-label="Abrir carrito de consulta"
+            >
+              <span class="nav-pill">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path
+                    d="M6.5 7h14l-1.5 7.5a2 2 0 0 1-2 1.6H8.5a2 2 0 0 1-2-1.6L5 4.5H2.8"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" />
+                  <circle cx="17.5" cy="19.5" r="1.4" fill="currentColor" />
+                </svg>
+                <span class="nav-badge" id="navCartBadge" hidden>0</span>
+              </span>
+              <span class="nav-label">Carrito</span>
+              <span class="nav-subamount tabular-nums" id="navCartTotal" hidden>$0</span>
             </button>
           </div>
-          <ul id="cotSuggestions" class="suggestions-list" role="listbox" hidden></ul>
-        </div>
 
-        <div id="cotEmptyState" class="empty-card">
-          <div class="empty-icon" aria-hidden="true">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </div>
-          <p class="empty-title">Busca un producto o escanea su SKU</p>
-          <p class="muted small-note">Escribe palabras en cualquier orden (ej. <em>sabana 300h king</em>) o elige uno desde Catálogo.</p>
-        </div>
+          <button
+            type="button"
+            class="nav-item"
+            id="openAdminBtn"
+            hidden
+            aria-label="Abrir panel de administración"
+          >
+            <span class="nav-pill">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path
+                  d="M12 3 4.5 6v5.5c0 4.8 3.2 9.1 7.5 10.5 4.3-1.4 7.5-5.7 7.5-10.5V6L12 3Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="nav-label">Admin</span>
+          </button>
 
-        <div id="cotDirectWebBox" class="card stack-sm" hidden></div>
+          <button
+            type="button"
+            class="nav-item nav-settings"
+            id="openSettingsBtn"
+            aria-label="Abrir ajustes de pantalla y conexión"
+          >
+            <span class="nav-pill">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2" />
+                <path
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="nav-label">Ajustes</span>
+          </button>
 
-        <article id="cotProductCard" class="card stack-md" hidden>
-          <div class="prod-header">
-            <span id="cotProdCat" class="cat-badge"></span>
-            <h2 id="cotProdName" class="prod-title"></h2>
-            <div class="sku-bar">
-              <code id="cotProdSku" class="sku-pill" title="Toca para copiar SKU"></code>
-              <button id="cotCopySkuBtn" type="button" class="btn btn-tonal btn-xs">Copiar SKU</button>
-            </div>
-          </div>
+          <button
+            type="button"
+            class="nav-item"
+            id="authSessionBtn"
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+          >
+            <span class="nav-pill">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path
+                  d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="nav-label" id="authSessionLabel">Salir</span>
+          </button>
+        </nav>
 
-          <div class="stack-xs">
-            <span class="section-label">Plaza / Medida</span>
-            <div id="cotPlazasChips" class="chips-wrap" role="radiogroup" aria-label="Plazas disponibles"></div>
-          </div>
-
-          <div class="stack-xs">
-            <div class="row-between">
-              <span class="section-label">Descuento</span>
-              <button id="cotUseOfficialBtn" type="button" class="link-btn" hidden>Usar oficial</button>
-            </div>
-            <div class="dcto-grid" id="cotDctoChips">
-              <button type="button" class="chip" data-dcto="0">0%</button>
-              <button type="button" class="chip" data-dcto="10">10%</button>
-              <button type="button" class="chip" data-dcto="20">20%</button>
-              <button type="button" class="chip" data-dcto="30">30%</button>
-              <button type="button" class="chip" data-dcto="40">40%</button>
-              <button type="button" class="chip" data-dcto="50">50%</button>
-              <div class="dcto-manual-wrap">
-                <input id="cotDctoManual" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="Otro %" aria-label="Descuento manual en porcentaje">
+        <!-- Main Workspace -->
+        <main class="workspace" id="mainWorkspace">
+          <div class="catalog-workspace" id="catalogWorkspace">
+          <!-- Top Bar -->
+          <header class="topbar">
+            <div class="topbar-brand">
+              <div class="brand-wordmark">
+                <span class="brand-title">Cannon Home</span>
+                <button
+                  type="button"
+                  class="store-status-pill"
+                  id="statusPillBtn"
+                  title="Ver estado de conexión y tienda"
+                >
+                  <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+                  <span id="statusText">Florida Center · Al día</span>
+                </button>
               </div>
             </div>
-          </div>
 
-          <div id="cotSpecialBanner" class="campana-pill" hidden></div>
-          <div class="receipt-box" aria-live="polite">
-            <div class="receipt-row">
-              <span>Precio Normal</span>
-              <strong id="recPrecioBase">$0</strong>
-            </div>
-            <div class="receipt-row">
-              <span>Descuento (<span id="recDctoPct">0%</span>)</span>
-              <strong id="recAhorro" class="ahorro-text">-$0</strong>
-            </div>
-            <hr class="receipt-divider">
-            <div class="receipt-total">
-              <span>Precio Final</span>
-              <strong id="recPrecioFinal">$0</strong>
-            </div>
-          </div>
-
-          <div class="actions-row">
-            <button id="cotCopyBtn" type="button" class="btn btn-primary">Copiar cotización</button>
-            <button id="cotCartelBtn" type="button" class="btn btn-tonal">Cartel PDF</button>
-            <button id="cotWebBtn" type="button" class="btn btn-outline">Ver en cannonhome.cl</button>
-          </div>
-          <div id="cotWebResults" class="stack-sm" hidden></div>
-        </article>
-      </section>
-
-      <!-- TAB 2: CATÁLOGO -->
-      <section id="tabCatalogo" class="tab-panel" aria-labelledby="navCatalogo" hidden>
-        <div class="card stack-sm">
-          <div class="search-row">
-            <div class="search-input-wrap">
-              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input id="catSearchInput" class="has-left-icon" type="search" placeholder="Filtrar catálogo…" aria-label="Filtrar catálogo">
-            </div>
-            <button id="openAddModalBtn" type="button" class="btn btn-primary btn-sm">+ Nuevo</button>
-          </div>
-          <div id="catCategoryChips" class="chips-scroll" role="tablist" aria-label="Categorías"></div>
-          <div class="row-between">
-            <span id="catCountLabel" class="muted small-note">0 productos</span>
-            <button id="catRefreshBtn" type="button" class="link-btn">Actualizar</button>
-          </div>
-        </div>
-
-        <div id="catList" class="catalog-grid"></div>
-        <div id="catMoreWrap" class="center-wrap" hidden>
-          <button id="catMoreBtn" type="button" class="btn btn-tonal">Mostrar más productos</button>
-        </div>
-      </section>
-
-      <!-- TAB 3: MIS PRODUCTOS (LOCAL) -->
-      <section id="tabPropios" class="tab-panel" aria-labelledby="navPropios" hidden>
-        <div class="card row-between">
-          <div>
-            <h2 class="section-heading">Mis productos</h2>
-            <p class="muted small-note">Guardados solo en este teléfono.</p>
-          </div>
-          <button id="openAddLocalBtn" type="button" class="btn btn-primary btn-sm">+ Nuevo</button>
-        </div>
-        <div id="propiosList" class="catalog-grid"></div>
-        <div id="propiosEmpty" class="empty-card" hidden>
-          <p class="empty-title">Sin productos propios</p>
-          <p class="muted small-note">Úsalo para anotar precios rápidos en tu dispositivo sin afectar al equipo.</p>
-        </div>
-      </section>
-
-      <!-- TAB 4: ADMIN (SOLO ROL ADMIN) -->
-      <section id="tabAdmin" class="tab-panel" aria-labelledby="navAdmin" hidden>
-        <div class="card stack-md">
-          <div class="row-between">
-            <h2 class="section-heading">Panel Administrador</h2>
-            <button id="adminRefreshBtn" type="button" class="btn btn-tonal btn-sm">Actualizar</button>
-          </div>
-
-          <div class="stack-sm">
-            <div class="row-between">
-              <span class="section-label">Productos manuales por revisar</span>
-              <span id="adminRevBadge" class="campana-pill" hidden>0</span>
-            </div>
-            <div id="adminRevisionList" class="stack-sm"></div>
-          </div>
-        </div>
-
-        <div class="card stack-md">
-          <span class="section-label">Sesiones activas</span>
-          <div id="adminSesionesList" class="stack-sm"></div>
-        </div>
-
-        <div class="card stack-md">
-          <span class="section-label">Catálogo Excel oficial</span>
-          <form id="adminUploadForm" class="stack-sm">
-            <input id="adminExcelInput" type="file" accept=".xlsx" required>
-            <div class="actions-row">
-              <button type="submit" class="btn btn-primary btn-sm">Subir Excel</button>
-              <a href="/api/admin/catalogo/descargar" class="btn btn-outline btn-sm" download>Descargar actual</a>
-            </div>
-          </form>
-        </div>
-
-        <div class="card stack-md">
-          <span class="section-label">Modo campaña y caché web</span>
-          <form id="adminCampanaForm" class="stack-sm">
-            <label class="row-between switch-row">
-              <span>Promoción con fecha estipulada (sin fecha: Lunes a Jueves)</span>
-              <input id="admCampActiva" type="checkbox">
-            </label>
-            <div class="grid-2">
-              <div class="field">
-                <label for="admCampNombre">Nombre campaña</label>
-                <input id="admCampNombre" type="text">
+            <div class="search-action-group">
+              <div class="search-shell">
+                <svg class="search-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.1" />
+                  <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+                </svg>
+                <input
+                  type="search"
+                  id="searchInput"
+                  class="search-input"
+                  placeholder="Buscar producto..."
+                  autocomplete="off"
+                  aria-label="Buscar productos por nombre, color, medida o código"
+                />
+                <button
+                  type="button"
+                  id="clearSearchBtn"
+                  class="icon-btn search-clear-btn"
+                  aria-label="Limpiar búsqueda"
+                  hidden
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                  </svg>
+                </button>
               </div>
-              <div class="field">
-                <label for="admCampFin">Fecha término</label>
-                <input id="admCampFin" type="date">
+
+              <button type="button" id="openScannerBtn" class="scan-btn-external">
+                <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+                  <path
+                    d="M4 7V5a1 1 0 0 1 1-1h3M20 7V5a1 1 0 0 0-1-1h-3M4 17v2a1 1 0 0 0 1 1h3M20 17v2a1 1 0 0 1-1 1h-3M7 9v6M10.5 9v6M13.5 9v6M17 9v6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <span>Escanear</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Category Pill Bar -->
+          <div class="category-bar" id="categoryBar">
+            <div class="category-scroll" id="categoryScroll" role="tablist" aria-label="Categorías de productos">
+              <div class="category-indicator" id="categoryIndicator" aria-hidden="true"></div>
+              <button type="button" class="cat-pill is-active" data-category="all" role="tab" aria-selected="true">
+                Todas
+              </button>
+              <!-- Remaining categories hydrated by JS -->
+            </div>
+
+            <div class="category-meta">
+              <button
+                type="button"
+                id="storeOffersFilterBtn"
+                class="store-filter-chip"
+                aria-pressed="false"
+                hidden
+              >
+                Ofertas tienda (0)
+              </button>
+              <button
+                type="button"
+                id="cardSizeToggleBtn"
+                class="card-size-icon-btn"
+                title="Cambiar tamaño de tarjetas"
+                aria-label="Cambiar tamaño de tarjetas"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <rect x="3" y="3" width="7.5" height="7.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+              </button>
+              <span class="result-count" id="resultCount"></span>
+              <button type="button" id="resetFiltersBtn" class="text-reset-btn" hidden>Ver todo</button>
+            </div>
+          </div>
+
+          <!-- Product Grid -->
+          <div class="grid-scroll-region" id="gridScrollRegion">
+            <section class="product-grid" id="productGrid" data-card-size="normal" aria-live="polite"></section>
+            <div id="gridLoadMoreSentinel" class="grid-load-sentinel" hidden></div>
+
+            <div class="empty-state" id="emptyState" hidden>
+              <div class="empty-icon-circle" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="34" height="34">
+                  <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.9" />
+                  <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h2 class="empty-title">No encontramos ese producto</h2>
+              <p class="empty-copy">
+                Prueba con otro término más corto, revisa otra categoría o vuelve a ver todo el catálogo.
+              </p>
+              <button type="button" id="emptyResetBtn" class="btn-primary btn-lg">
+                Ver todo el catálogo
+              </button>
+            </div>
+          </div>
+          </div>
+
+          <!-- Printable Price Sign Studio (Carteles) -->
+          <section class="signs-workspace" id="signsWorkspace" hidden aria-label="Estudio de carteles para imprimir">
+            <header class="signs-topbar">
+              <div class="signs-heading-group">
+                <div class="signs-title-row">
+                  <h1 class="signs-main-title">Carteles de precios</h1>
+                  <span class="signs-sheet-pill" id="signsSheetSummary">1 hoja Carta</span>
+                </div>
+                <p class="signs-subtitle">Formato oficial Navidad · 2 por hoja (cortar mitad) u hoja entera</p>
+              </div>
+              <div class="signs-top-actions">
+                <button type="button" id="signsClearBtn" class="btn-tonal-quiet">Limpiar</button>
+                <button type="button" id="signsAddBtn" class="btn-tonal">+ Nuevo cartel</button>
+                <button type="button" id="signsExportPdfBtn" class="btn-primary">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Exportar PDF</span>
+                </button>
+              </div>
+            </header>
+
+            <div class="signs-queue-bar">
+              <div class="signs-tab-strip" id="signsTabStrip" role="tablist" aria-label="Lista de carteles en la tanda"></div>
+              <div class="signs-mobile-view-seg" id="signsMobileViewSeg" role="tablist" aria-label="Vista en pantalla chica">
+                <button type="button" class="seg-mini-btn is-active" data-signs-mobile-pane="edit" role="tab" aria-selected="true">Editar</button>
+                <button type="button" class="seg-mini-btn" data-signs-mobile-pane="preview" role="tab" aria-selected="false">Vista previa</button>
               </div>
             </div>
-            <button type="submit" class="btn btn-tonal btn-sm">Guardar campaña</button>
-          </form>
-        </div>
 
-        <div class="card stack-md">
-          <div class="row-between">
-            <span class="section-label">Precios web guardados en SQLite</span>
-            <span id="adminWebCount" class="campana-pill">0</span>
-          </div>
-          <div id="adminWebGuardadosList" class="stack-sm"></div>
-        </div>
+            <div class="signs-studio-grid" id="signsStudioGrid" data-mobile-pane="edit">
+              <!-- Editor Column -->
+              <div class="signs-editor-col">
+                <div class="signs-active-banner-row">
+                  <div class="signs-active-banner" id="signsActiveBanner"></div>
+                  <div class="signs-card-actions">
+                    <button type="button" id="signMovePrevBtn" class="icon-btn-sm" title="Subir orden" aria-label="Mover cartel antes">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button type="button" id="signMoveNextBtn" class="icon-btn-sm" title="Bajar orden" aria-label="Mover cartel después">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button type="button" id="signDuplicateBtn" class="icon-btn-sm" title="Duplicar cartel" aria-label="Duplicar cartel">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                    </button>
+                    <button type="button" id="signDeleteBtn" class="icon-btn-sm danger-icon-btn" title="Eliminar este cartel" aria-label="Eliminar cartel">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <!-- Step 1: Layout & Template -->
+                <div class="signs-card">
+                  <div class="signs-card-head">
+                    <h2 class="signs-card-title">1. Tamaño y diseño</h2>
+                  </div>
 
-        <div class="card stack-md">
-          <span class="section-label">Historial de cambios de precio</span>
-          <div id="adminHistorialList" class="stack-sm"></div>
-        </div>
+                  <div class="segmented-2 signs-mode-seg" id="signModeSeg" role="radiogroup" aria-label="Tamaño en hoja Carta">
+                    <button type="button" class="seg-btn is-active" data-sign-mode="half" role="radio" aria-checked="true">
+                      <svg class="sign-mode-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <rect x="4" y="2.5" width="16" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                        <line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2.5 2" />
+                      </svg>
+                      <span>2 por hoja (mitad)</span>
+                    </button>
+                    <button type="button" class="seg-btn" data-sign-mode="full" role="radio" aria-checked="false">
+                      <svg class="sign-mode-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <rect x="4" y="2.5" width="16" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+                        <rect x="7" y="6" width="10" height="12" rx="1" fill="currentColor" opacity="0.22" />
+                      </svg>
+                      <span>Hoja entera</span>
+                    </button>
+                  </div>
 
-        <div class="card stack-md">
-          <span class="section-label">Rotar clave compartida (usuarios)</span>
-          <form id="adminRotarForm" class="stack-sm">
-            <input id="admNuevaClave" type="password" minlength="4" placeholder="Nueva clave usuario (mín. 4 chars)" required>
-            <button type="submit" class="btn btn-outline btn-sm">Rotar clave</button>
-          </form>
-        </div>
-      </section>
-    </main>
+                  <div class="signs-template-grid" id="signTemplateGrid"></div>
+                </div>
 
-    <nav class="bottom-nav" aria-label="Navegación principal">
-      <button id="navCotizador" type="button" class="nav-item active" data-tab="tabCotizador">
-        <span class="nav-pill">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
-        </span>
-        <span>Cotizador</span>
-      </button>
-      <button id="navCatalogo" type="button" class="nav-item" data-tab="tabCatalogo">
-        <span class="nav-pill">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-        </span>
-        <span>Catálogo</span>
-      </button>
-      <button id="navPropios" type="button" class="nav-item" data-tab="tabPropios">
-        <span class="nav-pill">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-        </span>
-        <span>Propios</span>
-      </button>
-      <button id="navAdmin" type="button" class="nav-item" data-tab="tabAdmin" hidden>
-        <span class="nav-pill">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </span>
-        <span>Admin</span>
-        <span id="navAdminBadge" class="nav-badge" hidden>0</span>
-      </button>
-    </nav>
-  </div>
+                <!-- Step 2: Visual Products Picker (Photo-first, zero typing needed) -->
+                <div class="signs-card">
+                  <div class="signs-card-head">
+                    <h2 class="signs-card-title">2. Productos en este cartel</h2>
+                    <button type="button" id="signClearItemsBtn" class="btn-quiet-sm" hidden>Vaciar</button>
+                  </div>
 
-  <!-- DIALOG: AGREGAR PRODUCTO -->
-  <dialog id="addProductDialog" class="m3-dialog" closedby="any" aria-labelledby="addDialogTitle">
-    <form id="addProductForm" class="dialog-body stack-md" method="dialog">
-      <div class="row-between">
-        <h2 id="addDialogTitle" class="section-heading">Agregar producto</h2>
-        <button type="button" class="icon-btn" data-close-dialog="addProductDialog" aria-label="Cerrar">✕</button>
+                  <button type="button" id="openSignPickerModalBtn" class="sign-open-picker-btn">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                      <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                      <path d="M17.25 13.5v7.5M13.5 17.25h7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                    <span>Elegir productos con foto</span>
+                  </button>
+
+                  <div id="signVisualItemsList" class="sign-visual-items-list"></div>
+
+                  <button type="button" id="signTogglePreviewJumpBtn" class="btn-tonal signs-mobile-jump-btn">
+                    Ver cómo queda en la hoja →
+                  </button>
+                </div>
+
+                <!-- Step 3: Advanced Manual Text & Price Overrides (Collapsed by default) -->
+                <details class="signs-advanced-details" id="signAdvancedDetails">
+                  <summary class="signs-advanced-summary">
+                    <span class="signs-advanced-summary-left">
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                      </svg>
+                      <span>
+                        <strong>Edición avanzada</strong>
+                        <small>Cambiar nombre, precios o logo a mano</small>
+                      </span>
+                    </span>
+                    <svg class="accordion-chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </summary>
+
+                  <div class="signs-advanced-body">
+                    <div class="signs-fields-stack">
+                      <div class="signs-logo-row">
+                        <span class="field-mini-label">Encabezado</span>
+                        <div class="seg2 seg2-compact" id="signLogoSeg" role="radiogroup" aria-label="Logo del cartel">
+                          <button type="button" class="seg-mini-btn is-active" data-sign-logo="navidad" role="radio" aria-checked="true">Navidad Cannon</button>
+                          <button type="button" class="seg-mini-btn" data-sign-logo="cannon_home" role="radio" aria-checked="false">Cannon Home</button>
+                        </div>
+                      </div>
+
+                      <div id="signTitleFieldGroup" class="field-group">
+                        <label for="signTitleInput" class="field-label">Título del producto</label>
+                        <input type="text" id="signTitleInput" class="m3-input" maxlength="85" placeholder="Ej: Sábana 200 hilos Estampada" />
+                      </div>
+
+                      <div id="signSubtitleFieldGroup" class="field-group" hidden>
+                        <label for="signSubtitleInput" class="field-label">Marca / Subtítulo</label>
+                        <input type="text" id="signSubtitleInput" class="m3-input" maxlength="60" placeholder="Ej: Cannon Home / Elements & Co" />
+                      </div>
+
+                      <div id="signHeroBadgeFieldGroup" class="field-group" hidden>
+                        <label for="signHeroBadgeInput" class="field-label">Descuento destacado (%)</label>
+                        <input type="text" id="signHeroBadgeInput" class="m3-input" maxlength="16" placeholder="Ej: 50% Dcto" />
+                      </div>
+
+                      <div class="signs-rows-header">
+                        <span class="field-label" id="signRowsHeading">Líneas y precios</span>
+                        <button type="button" id="signAddRowBtn" class="btn-tonal-sm">+ Fila manual</button>
+                      </div>
+                      <div id="signRowsList" class="signs-rows-list"></div>
+
+                      <div id="signOptionsGroup" class="signs-options-row">
+                        <label class="signs-check-pill" id="signShowQrLabel">
+                          <input type="checkbox" id="signShowQrCheck" checked />
+                          <span>Incluir cuadro Escanea el QR</span>
+                        </label>
+                        <div class="field-group" id="signFooterFieldGroup">
+                          <label for="signFooterInput" class="field-label">Pie del cartel</label>
+                          <input type="text" id="signFooterInput" class="m3-input" maxlength="55" value="CONFIRMAR PRECIOS EN CAJA" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <!-- Live US Letter Preview Column -->
+              <div class="signs-preview-col">
+                <div class="signs-preview-bar">
+                  <div class="signs-page-pager">
+                    <button type="button" id="signsPrevPageBtn" class="icon-btn-sm" aria-label="Página anterior">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <span id="signsPageIndicator" class="signs-page-label tabular-nums">Hoja 1 de 1</span>
+                    <button type="button" id="signsNextPageBtn" class="icon-btn-sm" aria-label="Página siguiente">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                  </div>
+                  <span class="signs-paper-spec">Hoja Carta · 8.5 × 11"</span>
+                </div>
+
+                <div class="signs-paper-stage" id="signsPaperStage"></div>
+
+                <p class="signs-preview-hint">Toca cualquier cartel en la hoja para editarlo o cambiar su formato.</p>
+              </div>
+            </div>
+          </section>
+        </main>
       </div>
-
-      <div class="field">
-        <label for="addNombre">Nombre del producto</label>
-        <input id="addNombre" type="text" required placeholder="Ej. Almohada Viscoelástica">
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="addCategoria">Categoría</label>
-          <select id="addCategoria">
-            <option value="Camas y Colchones">Camas y Colchones</option>
-            <option value="Plumones">Plumones</option>
-            <option value="Almohadas">Almohadas</option>
-            <option value="Sábanas">Sábanas</option>
-            <option value="Quilts">Quilts</option>
-            <option value="Toppers">Toppers</option>
-            <option value="Fundas">Fundas</option>
-            <option value="Toallas">Toallas</option>
-            <option value="Alfombras">Alfombras</option>
-            <option value="Otros">Otros</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="addPlaza">Plaza / Medida</label>
-          <input id="addPlaza" type="text" value="Única" placeholder="Ej. 2.0, King">
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="addPrecio">Precio normal ($)</label>
-          <input id="addPrecio" type="number" inputmode="numeric" min="1" step="1" required placeholder="29990">
-        </div>
-        <div class="field">
-          <label for="addDescuento">Descuento (%)</label>
-          <input id="addDescuento" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="0">
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="addDestino">Dónde guardar</label>
-        <select id="addDestino">
-          <option value="compartido">Catálogo compartido (lo ven todos)</option>
-          <option value="local">Solo en este teléfono (Mis productos)</option>
-        </select>
-      </div>
-
-      <p id="addError" class="error-banner" role="alert" hidden></p>
-
-      <div class="actions-row">
-        <button type="button" class="btn btn-ghost" data-close-dialog="addProductDialog">Cancelar</button>
-        <button type="submit" class="btn btn-primary">Guardar</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- DIALOG: ESCÁNER SKU -->
-  <dialog id="scannerDialog" class="m3-dialog" closedby="any" aria-labelledby="scanDialogTitle">
-    <div class="dialog-body stack-md">
-      <div class="row-between">
-        <h2 id="scanDialogTitle" class="section-heading">Escanear código SKU</h2>
-        <button type="button" class="icon-btn" data-close-dialog="scannerDialog" aria-label="Cerrar">✕</button>
-      </div>
-      <div id="scannerViewport" class="scanner-box">
-        <video id="scannerVideo" autoplay playsinline muted hidden></video>
-        <div id="scannerOverlay" class="scanner-overlay" hidden>
-          <div class="scanner-guide" aria-hidden="true">
-            <span class="scanner-laser"></span>
-          </div>
-        </div>
-        <p id="scannerStatus" class="muted">Iniciando cámara…</p>
-      </div>
-      <div id="scannerControls" class="scanner-controls" hidden>
-        <span id="scannerHint" class="muted small-note">Centra el código de barras en la franja</span>
-        <div class="scanner-actions">
-          <button id="scannerZoomBtn" type="button" class="btn btn-tonal btn-sm" hidden>Zoom 1×</button>
-          <button id="scannerTorchBtn" type="button" class="btn btn-tonal btn-sm" hidden>Linterna</button>
-        </div>
-      </div>
-      <form id="manualSkuForm" class="search-row">
-        <input id="manualSkuInput" type="text" placeholder="O escribe el SKU manual…" aria-label="Escribir SKU manual">
-        <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
-      </form>
     </div>
-  </dialog>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <!-- Product Detail Native Modal Dialog -->
+    <dialog id="productDialog" class="m3-dialog detail-dialog" closedby="any" aria-labelledby="detailTitle">
+      <div class="detail-surface">
+        <div class="detail-layout">
+          <!-- Photo Column -->
+          <div class="detail-media-col">
+            <div class="detail-photo-stage" id="detailPhotoStage">
+              <img id="detailMainImg" class="detail-main-img" alt="" hidden />
+              <div id="detailMissingPhoto" class="detail-missing-photo" hidden>
+                <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <circle cx="9" cy="10" r="1.6" fill="currentColor" />
+                  <path d="m4 17 4.6-4.4a1.5 1.5 0 0 1 2.1 0L14 16l2.4-2.2a1.5 1.5 0 0 1 2.1 0L21 16.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+                <span>Sin foto disponible</span>
+                <button type="button" id="detailMissingUploadBtn" class="btn-tonal-outline">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path
+                      d="M4 7a2 2 0 0 1 2-2h2.2l1.3-1.6A1.5 1.5 0 0 1 10.7 3h2.6a1.5 1.5 0 0 1 1.2.6L15.8 5H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.9"
+                    />
+                    <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.9" />
+                  </svg>
+                  <span>Tomar o subir foto</span>
+                </button>
+              </div>
+              <span class="detail-photo-badge" id="detailPhotoBadge" hidden></span>
+            </div>
 
-  <script src="/static/vendor/zxing/index.js"></script>
-  <script src="/static/app.js?v=11"></script>
-</body>
+            <div class="detail-gallery-strip" id="detailGalleryStrip" hidden></div>
+          </div>
+
+          <!-- Info Column -->
+          <div class="detail-info-col" id="detailInfoCol">
+            <div class="detail-sticky-header">
+              <div class="detail-kicker-row">
+                <span class="detail-kicker" id="detailCategoryLabel"></span>
+                <button type="button" class="sku-copy-chip" id="detailSkuChip" title="Tocar para copiar código">
+                  <span class="mono-sku" id="detailSkuText"></span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" />
+                  </svg>
+                </button>
+              </div>
+              <button type="button" class="dialog-close-circle" id="closeDetailBtn" aria-label="Cerrar detalle">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+
+            <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
+
+            <!-- Hero Price Card -->
+            <div class="price-hero-card" id="priceHeroCard">
+              <div class="price-context-tag" id="detailPriceContext" hidden></div>
+              <div class="price-hero-main">
+                <div class="price-odometer" id="detailPriceOdometer" aria-live="polite"></div>
+                <div class="price-compare-row" id="detailCompareRow">
+                  <span class="price-pvp-old" id="detailPvpOld" hidden></span>
+                  <span class="savings-pill" id="detailSavingsPill" hidden></span>
+                </div>
+              </div>
+              <div class="price-hero-meta">
+                <div class="availability-bar" id="detailAvailabilityBar">
+                  <div class="availability-status" id="detailStockRow">
+                    <span class="stock-dot" id="detailStockDot" aria-hidden="true"></span>
+                    <span id="detailStockText"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="store-offer-note-banner" id="detailStoreOfferNote" hidden></div>
+            </div>
+
+            <!-- Color Swatches -->
+            <div class="option-block" id="detailColorBlock" hidden>
+              <div class="option-header">
+                <span class="option-label">Color</span>
+                <span class="option-selected" id="detailColorName"></span>
+              </div>
+              <div class="swatch-row" id="detailColorRow"></div>
+            </div>
+
+            <!-- Plaza / Size Selector (placed BEFORE quantity packs) -->
+            <div class="option-block" id="detailSizeBlock">
+              <div class="option-header">
+                <span class="option-label" id="detailSizeHeaderLabel">Medida / Tamaño</span>
+              </div>
+              <div class="size-chip-row" id="detailSizeRow"></div>
+              <div class="single-size-pill" id="detailSingleSizePill" hidden></div>
+            </div>
+
+            <!-- Pack 2x / 4x / 6x Tier Selector -->
+            <div class="option-block" id="detailPackBlock" hidden>
+              <div class="option-header">
+                <span class="option-label">Packs tienda</span>
+                <span class="option-helper" id="detailPackSavingsNote"></span>
+              </div>
+              <div class="pack-tier-grid" id="detailPackGrid"></div>
+            </div>
+
+            <!-- Quantity, Add to Cart & Create Sign (sticky on mobile) -->
+            <div class="detail-cta-sticky-bar">
+              <div class="detail-cta-row">
+                <div class="qty-stepper" aria-label="Cantidad">
+                  <button type="button" id="detailQtyMinus" class="qty-btn" aria-label="Disminuir cantidad">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                      <path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                  <span id="detailQtyValue" class="qty-value">1</span>
+                  <button type="button" id="detailQtyPlus" class="qty-btn" aria-label="Aumentar cantidad">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <button type="button" id="addToCartBtn" class="btn-primary btn-cta-main">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path
+                      d="M6.5 7h14l-1.5 7.5a2 2 0 0 1-2 1.6H8.5a2 2 0 0 1-2-1.6L5 4.5H2.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                    <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" />
+                    <circle cx="17.5" cy="19.5" r="1.4" fill="currentColor" />
+                  </svg>
+                  <span id="addToCartLabel">Agregar al carrito</span>
+                </button>
+              </div>
+
+              <button type="button" id="addToSignBtn" class="btn-tonal-outline detail-sign-btn">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path
+                    d="M6 8V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V8M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A2.5 2.5 0 0 1 5.5 8h13A2.5 2.5 0 0 1 21 10.5v5a1.5 1.5 0 0 1-1.5 1.5H18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <rect x="6.5" y="13.5" width="11" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+                <span>Hacer cartel</span>
+              </button>
+            </div>
+
+            <!-- Store availability toggle (placed safely away from price display) -->
+            <div class="detail-stock-control-card">
+              <div class="detail-stock-control-row">
+                <span class="detail-stock-control-label">Stock en piso</span>
+                <div class="availability-toggle" role="group" aria-label="Disponibilidad en tienda">
+                  <button type="button" class="avail-btn is-avail" id="detailMarkAvailBtn" aria-pressed="true">Disponible</button>
+                  <button type="button" class="avail-btn is-out" id="detailMarkOutBtn" aria-pressed="false">Agotado</button>
+                </div>
+              </div>
+              <button type="button" class="size-all-out-btn" id="detailSizeAllOutBtn" hidden></button>
+            </div>
+
+            <!-- Collapsed-by-default Cannon Home Description -->
+            <div class="accordion-card">
+              <button
+                type="button"
+                class="accordion-trigger"
+                id="detailMoreTrigger"
+                aria-expanded="false"
+                aria-controls="detailMorePanel"
+              >
+                <span class="accordion-trigger-text">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="M12 10v6M12 7.5h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                  </svg>
+                  <span>Ver más detalles (descripción y medidas)</span>
+                </span>
+                <svg class="accordion-chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+
+              <div class="accordion-collapse" id="detailMorePanel">
+                <div class="accordion-inner" id="detailMoreBody">
+                  <p class="desc-summary" id="detailDescSummary"></p>
+                  <ul class="desc-highlights" id="detailDescHighlights"></ul>
+                  <div class="desc-specs-grid" id="detailDescSpecs"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Discreet Store Management Disclosure (collapsed by default) -->
+            <details class="detail-admin-details" id="detailAdminDetails">
+              <summary class="detail-admin-summary">
+                <span class="detail-admin-summary-left">
+                  <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                    <rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                  <span>Gestión interna</span>
+                </span>
+                <svg class="accordion-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </summary>
+              <div class="detail-admin-actions">
+                <button type="button" class="store-offer-row-btn" id="editPhotoBtn">
+                  <span class="store-offer-row-left">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <path
+                        d="M4 7a2 2 0 0 1 2-2h2.2l1.3-1.6A1.5 1.5 0 0 1 10.7 3h2.6a1.5 1.5 0 0 1 1.2.6L15.8 5H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                      />
+                      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.9" />
+                    </svg>
+                    <span id="editPhotoBtnLabel">Cambiar foto del producto</span>
+                  </span>
+                </button>
+                <button type="button" class="store-offer-row-btn" id="detailStoreOfferBtn">
+                  <span class="store-offer-row-left">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span id="detailStoreOfferBtnLabel">Descuento especial de tienda</span>
+                  </span>
+                </button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Cart Side Drawer Dialog -->
+    <dialog id="cartDialog" class="m3-dialog cart-dialog" closedby="any" aria-labelledby="cartDialogTitle">
+      <div class="cart-sheet">
+        <header class="sheet-header">
+          <div>
+            <h2 id="cartDialogTitle" class="sheet-title" tabindex="-1">Carrito de consulta</h2>
+            <p class="sheet-subtitle" id="cartSubtitle">Armado para recorrer tienda con el cliente</p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closeCartBtn" aria-label="Cerrar carrito">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="cart-items-list" id="cartItemsList"></div>
+
+        <div class="cart-empty" id="cartEmptyState" hidden>
+          <div class="empty-icon-circle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="32" height="32">
+              <path
+                d="M6.5 7h14l-1.5 7.5a2 2 0 0 1-2 1.6H8.5a2 2 0 0 1-2-1.6L5 4.5H2.8"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" />
+              <circle cx="17.5" cy="19.5" r="1.4" fill="currentColor" />
+            </svg>
+          </div>
+          <h3>Tu carrito está vacío</h3>
+          <p>Toca cualquier producto del catálogo para agregarlo y calcular packs automáticamente.</p>
+        </div>
+
+        <footer class="cart-footer" id="cartFooter">
+          <div class="cart-totals">
+            <div class="cart-totals-head">
+              <span class="cart-totals-title">Resumen</span>
+              <button type="button" id="clearCartBtn" class="cart-clear-safe-btn" data-confirm="0">
+                Vaciar carrito
+              </button>
+            </div>
+            <div class="total-line">
+              <span>Precio normal</span>
+              <span id="cartSubtotalPvp" class="tabular-nums">$0</span>
+            </div>
+            <div class="total-line is-savings" id="cartSavingsLine">
+              <span>Ahorro aplicado</span>
+              <span id="cartTotalSavings" class="tabular-nums">-$0</span>
+            </div>
+            <div class="total-line is-final">
+              <span>Total a pagar hoy</span>
+              <span id="cartTotalFinal" class="tabular-nums">$0</span>
+            </div>
+          </div>
+
+          <div class="cart-actions">
+            <button type="button" id="openPdfExportBtn" class="btn-tonal cart-pdf-btn">
+              <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+                <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M14 2v5h5M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <span>Exportar PDF</span>
+            </button>
+            <button type="button" id="openClientModeBtn" class="btn-primary btn-lg cart-client-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2" />
+                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+              </svg>
+              <span>Mostrar al cliente</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- Modo Cliente Full-Screen Quote Dialog -->
+    <dialog id="clientModeDialog" class="m3-dialog client-dialog" closedby="any" aria-labelledby="clientModeTitle">
+      <div class="client-surface">
+        <header class="client-header">
+          <div class="client-brand">
+            <span class="client-monogram" aria-hidden="true">
+              <svg viewBox="0 0 40 40" width="28" height="28">
+                <path
+                  d="M27.6 13.8a10 10 0 1 0 0 12.4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3.6"
+                  stroke-linecap="round"
+                />
+                <circle cx="29.2" cy="20" r="2.2" fill="currentColor" />
+              </svg>
+            </span>
+            <div>
+              <h2 id="clientModeTitle" tabindex="-1">Cotización Cannon Home</h2>
+              <p>Tienda Mall Florida Center · Precios vigentes hoy</p>
+            </div>
+          </div>
+          <div class="client-header-actions">
+            <button type="button" id="clientExportPdfBtn" class="btn-tonal-primary">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M14 2v5h5M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <span>Exportar PDF</span>
+            </button>
+            <button type="button" id="closeClientModeBtn" class="btn-tonal">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M19 12H5m0 0 6 6m-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>Volver al vendedor</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="client-content-grid">
+          <div class="client-list" id="clientQuoteList"></div>
+
+          <aside class="client-summary-card">
+            <h3 class="client-summary-heading">Resumen de tu selección</h3>
+            <div class="client-summary-lines">
+              <div class="client-summary-line">
+                <span>Precio normal</span>
+                <span id="clientNormalTotal" class="tabular-nums">$0</span>
+              </div>
+              <div class="client-savings-pill" id="clientSavingsBanner" hidden></div>
+            </div>
+            <div class="client-total-box">
+              <span class="client-total-label">Total a pagar hoy</span>
+              <span class="client-total-value tabular-nums" id="clientTotalValue">$0</span>
+            </div>
+            <p class="client-legal-note">
+              Precios vigentes hoy en Cannon Home · Mall Florida Center · Sujeto a disponibilidad en sala.
+            </p>
+          </aside>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Manual Photo Upload Dialog -->
+    <dialog id="photoDialog" class="m3-dialog compact-dialog" closedby="any" aria-labelledby="photoDialogTitle">
+      <div class="compact-surface">
+        <header class="sheet-header">
+          <div>
+            <h2 id="photoDialogTitle" class="sheet-title" tabindex="-1">Foto del producto</h2>
+            <p class="sheet-subtitle" id="photoProductSubtitle"></p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closePhotoBtn" aria-label="Cerrar selector de foto">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="photo-upload-body">
+          <label class="photo-dropzone" for="photoFileInput">
+            <img id="photoPreviewImg" class="photo-preview-img" alt="" hidden />
+            <div class="photo-dropzone-prompt" id="photoDropPrompt">
+              <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+                <path d="M12 16V6m0 0-4 4m4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <strong>Tocar para elegir foto o usar cámara</strong>
+              <span>Se guarda localmente en la tablet sin necesidad de internet</span>
+            </div>
+            <input type="file" id="photoFileInput" accept="image/*" capture="environment" class="sr-only" />
+          </label>
+
+          <div class="field-group">
+            <label for="photoUrlInput" class="field-label">O pegar enlace de imagen (opcional)</label>
+            <input type="url" id="photoUrlInput" class="m3-input" placeholder="https://cannonhome.cl/..." />
+          </div>
+        </div>
+
+        <footer class="compact-footer">
+          <button type="button" id="resetPhotoBtn" class="btn-quiet" hidden>Restaurar original</button>
+          <div class="compact-footer-right">
+            <button type="button" id="cancelPhotoBtn" class="btn-tonal">Cancelar</button>
+            <button type="button" id="savePhotoBtn" class="btn-primary">Guardar foto</button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- Store-Exclusive Offer Editor Dialog -->
+    <dialog id="storeOfferDialog" class="m3-dialog compact-dialog" closedby="any" aria-labelledby="storeOfferTitle">
+      <div class="compact-surface">
+        <header class="sheet-header">
+          <div>
+            <h2 id="storeOfferTitle" class="sheet-title" tabindex="-1">Oferta exclusiva de tienda</h2>
+            <p class="sheet-subtitle" id="offerProductSubtitle">Aplica un precio especial solo en Mall Florida Center</p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closeStoreOfferBtn" aria-label="Cerrar editor de oferta">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="store-offer-body">
+          <div class="field-group" id="offerProductSelectGroup">
+            <label for="offerProductSelect" class="field-label">Producto</label>
+            <select id="offerProductSelect" class="m3-input"></select>
+          </div>
+
+          <div class="offer-reference-card" id="offerRefCard">
+            <span>Precio normal actual</span>
+            <strong id="offerRefPrice" class="tabular-nums">$0</strong>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Descuento rápido sobre precio normal</span>
+            <div class="quick-pct-row" id="quickPctRow">
+              <button type="button" class="pct-chip" data-pct="10">-10%</button>
+              <button type="button" class="pct-chip" data-pct="20">-20%</button>
+              <button type="button" class="pct-chip" data-pct="30">-30%</button>
+              <button type="button" class="pct-chip" data-pct="50">-50%</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="offerPriceInput" class="field-label">Precio oferta tienda ($ CLP)</label>
+            <input type="number" id="offerPriceInput" class="m3-input tabular-nums" min="100" step="10" placeholder="Ej: 29990" />
+          </div>
+
+          <div class="field-group">
+            <label for="offerNoteInput" class="field-label">Etiqueta corta para el vendedor (opcional)</label>
+            <input type="text" id="offerNoteInput" class="m3-input" maxlength="48" placeholder="Ej: Promo mesón fin de semana" />
+          </div>
+        </div>
+
+        <footer class="compact-footer">
+          <button type="button" id="deleteStoreOfferBtn" class="btn-danger-quiet" hidden>Quitar oferta</button>
+          <div class="compact-footer-right">
+            <button type="button" id="cancelStoreOfferBtn" class="btn-tonal">Cancelar</button>
+            <button type="button" id="saveStoreOfferBtn" class="btn-primary">Guardar oferta</button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- Simulated Barcode Scanner Dialog -->
+    <dialog id="scannerDialog" class="m3-dialog compact-dialog" closedby="any" aria-labelledby="scannerTitle">
+      <div class="compact-surface">
+        <header class="sheet-header">
+          <div>
+            <h2 id="scannerTitle" class="sheet-title" tabindex="-1">Escanear código de barras</h2>
+            <p class="sheet-subtitle">Apunta la cámara a la etiqueta o ingresa el código</p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closeScannerBtn" aria-label="Cerrar escáner">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="scanner-body">
+          <div class="scanner-viewfinder" id="scannerViewfinder">
+            <video id="scannerVideo" class="scanner-video" autoplay playsinline muted></video>
+            <button type="button" id="scannerTorchBtn" class="scanner-flash-btn" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              </svg>
+              <span>Linterna</span>
+            </button>
+            <div class="scanner-reticle" aria-hidden="true">
+              <span class="corner tl"></span>
+              <span class="corner tr"></span>
+              <span class="corner bl"></span>
+              <span class="corner br"></span>
+              <span class="scan-beam"></span>
+            </div>
+            <div class="scanner-feedback" id="scannerFeedback">Iniciando cámara...</div>
+            <button type="button" id="scannerRetryBtn" class="btn-tonal-outline-sm scanner-retry-btn" hidden>
+              Reintentar cámara
+            </button>
+          </div>
+
+          <form class="scanner-manual-row" id="scannerManualForm">
+            <input type="text" id="scannerSkuInput" class="m3-input mono-sku" placeholder="Ingresar código manualmente" />
+            <button type="submit" class="btn-primary">Buscar</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Discreet Settings & Demo Controls Dialog -->
+    <dialog id="settingsDialog" class="m3-dialog compact-dialog" closedby="any" aria-labelledby="settingsTitle">
+      <div class="compact-surface">
+        <header class="sheet-header">
+          <div>
+            <h2 id="settingsTitle" class="sheet-title" tabindex="-1">Ajustes de pantalla y tienda</h2>
+            <p class="sheet-subtitle">Catálogo offline · Cannon Home Mall Florida Center</p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closeSettingsBtn" aria-label="Cerrar ajustes">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="settings-body">
+          <div class="settings-card">
+            <div>
+              <strong>Sonidos táctiles</strong>
+              <p>Confirmación sonora suave al tocar botones, packs o agregar al carrito</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked="true"
+              id="soundSwitch"
+              class="m3-switch"
+              aria-label="Activar sonidos táctiles"
+            >
+              <span class="m3-switch-thumb"></span>
+            </button>
+          </div>
+
+          <div class="settings-card" id="syncWebCard">
+            <div>
+              <strong>Actualizar desde cannonhome.cl</strong>
+              <p id="syncStatusText">Sincroniza precios, fotos y descripciones oficiales</p>
+            </div>
+            <button type="button" id="syncWebBtn" class="btn-tonal-primary">
+              Sincronizar
+            </button>
+          </div>
+
+          <div class="settings-group">
+            <span class="field-label">Origen de precios</span>
+            <div class="segmented-2" id="priceSourceSegment" role="radiogroup" aria-label="Origen de precios">
+              <button type="button" class="seg3-btn is-active" data-price-source="store" role="radio" aria-checked="true">Planilla Navidad</button>
+              <button type="button" class="seg3-btn" data-price-source="web" role="radio" aria-checked="false">Web cannonhome.cl</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <span class="field-label">Tamaño de tarjetas</span>
+            <div class="segmented-3" id="cardSizeSegment" role="radiogroup" aria-label="Tamaño de tarjetas">
+              <button type="button" class="seg3-btn is-active" data-card-size="normal" role="radio" aria-checked="true">Normal</button>
+              <button type="button" class="seg3-btn" data-card-size="medium" role="radio" aria-checked="false">Mediana</button>
+              <button type="button" class="seg3-btn" data-card-size="compact" role="radio" aria-checked="false">Compacta</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <span class="field-label">Tema visual</span>
+            <div class="segmented-3" id="themeSegment" role="radiogroup" aria-label="Tema visual">
+              <button type="button" class="seg3-btn" data-theme-val="light" role="radio" aria-checked="true">Claro</button>
+              <button type="button" class="seg3-btn" data-theme-val="dark" role="radio" aria-checked="false">Oscuro</button>
+              <button type="button" class="seg3-btn" data-theme-val="system" role="radio" aria-checked="false">Sistema</button>
+            </div>
+          </div>
+
+          <details class="scanner-examples-details" id="multiDeviceDetails">
+            <summary class="scanner-examples-summary">Servidor compartido 24/7 (multi-dispositivo)</summary>
+            <div class="server-url-box">
+              <p class="field-helper">
+                Conecta la tablet y celulares al servidor compartido de la tienda para sincronizar precios, fotos y agotados entre todo el equipo. Si lo dejas vacío, funcionará 100 % autónomo en este dispositivo.
+              </p>
+              <div class="server-url-row">
+                <input
+                  type="url"
+                  id="serverUrlInput"
+                  class="m3-input"
+                  placeholder="https://riftcat.tail5eccbe.ts.net/cannon"
+                  autocomplete="off"
+                />
+                <button type="button" id="saveServerUrlBtn" class="btn-tonal">Guardar</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="scanner-examples-details" id="advancedToolsDetails">
+            <summary class="scanner-examples-summary">Herramientas de prueba y soporte</summary>
+            <div class="advanced-tools-stack">
+              <div class="settings-card">
+                <div>
+                  <strong>Simular tienda sin internet (Offline)</strong>
+                  <p>Todos los precios, fotos y descripciones siguen operando localmente</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                  id="offlineSwitch"
+                  class="m3-switch"
+                  aria-label="Simular modo sin internet"
+                >
+                  <span class="m3-switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="settings-group">
+                <span class="field-label">Simulador Lenovo Tab M11 (11&quot;)</span>
+                <div class="segmented-3" id="frameSegment" role="radiogroup" aria-label="Formato de pantalla">
+                  <button type="button" class="seg3-btn is-active" data-frame-val="full" role="radio" aria-checked="true">Completa</button>
+                  <button type="button" class="seg3-btn" data-frame-val="landscape" role="radio" aria-checked="false">Mesón 1280×800</button>
+                  <button type="button" class="seg3-btn" data-frame-val="portrait" role="radio" aria-checked="false">Vertical 800×1280</button>
+                </div>
+              </div>
+
+              <div class="settings-group" id="settingsDemoScan">
+                <span class="field-label">Pruebas rápidas de escáner (códigos de muestra)</span>
+                <div class="demo-scan-grid">
+                  <button type="button" class="demo-scan-btn" data-scan-sku="JSRSBHA01P20Z">
+                    <strong>Sábanas 300H 2 Plazas</strong>
+                    <span class="mono-sku">JSRSBHA01P20Z</span>
+                  </button>
+                  <button type="button" class="demo-scan-btn" data-scan-sku="ALCNGDA01A57Z">
+                    <strong>Almohada Dobby Pack</strong>
+                    <span class="mono-sku">ALCNGDA01A57Z</span>
+                  </button>
+                  <button type="button" class="demo-scan-btn" data-scan-sku="CACNL03G20A27">
+                    <strong>Cama Hybrid Visco 2P</strong>
+                    <span class="mono-sku">CACNL03G20A27</span>
+                  </button>
+                  <button type="button" class="demo-scan-btn" data-scan-sku="ARECSP008003A">
+                    <strong>Room Spray French Tree</strong>
+                    <span class="mono-sku">ARECSP008003A</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="settings-footer-card">
+            <div class="settings-stats" id="settingsLocalStats"></div>
+            <button type="button" id="resetDemoDataBtn" class="btn-tonal">
+              Restablecer cambios locales
+            </button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- PDF Quote Export Dialog -->
+    <dialog id="pdfExportDialog" class="m3-dialog compact-dialog" closedby="any" aria-labelledby="pdfExportTitle">
+      <div class="compact-surface">
+        <header class="sheet-header">
+          <div>
+            <h2 id="pdfExportTitle" class="sheet-title" tabindex="-1">Exportar cotización PDF</h2>
+            <p class="sheet-subtitle" id="pdfExportSubtitle">Local Florida Center · Fecha actual</p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closePdfExportBtn" aria-label="Cerrar exportación PDF">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="pdf-export-body">
+          <div class="pdf-summary-card">
+            <div class="pdf-summary-meta" id="pdfSummaryMeta">Florida Center</div>
+            <div class="pdf-summary-grid">
+              <div>
+                <span class="pdf-summary-lbl">Valor original</span>
+                <strong class="tabular-nums" id="pdfSummaryOriginal">$0</strong>
+              </div>
+              <div>
+                <span class="pdf-summary-lbl">Descuento</span>
+                <strong class="tabular-nums is-disc" id="pdfSummaryDiscount">-$0</strong>
+              </div>
+              <div>
+                <span class="pdf-summary-lbl">Suma total</span>
+                <strong class="tabular-nums is-total" id="pdfSummaryTotal">$0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="pdfSellerNameInput" class="field-label">Nombre del vendedor (opcional)</label>
+            <input
+              type="text"
+              id="pdfSellerNameInput"
+              class="m3-input"
+              maxlength="60"
+              placeholder="Ej: María José · o dejar vacío para rellenar a mano"
+            />
+          </div>
+
+          <div class="field-group">
+            <label for="pdfSellerPhoneInput" class="field-label">Teléfono del vendedor (opcional)</label>
+            <input
+              type="tel"
+              id="pdfSellerPhoneInput"
+              class="m3-input"
+              maxlength="30"
+              placeholder="Ej: +56 9 8765 4321 · o dejar vacío"
+            />
+          </div>
+
+          <div class="pdf-helper-row">
+            <p class="field-helper">Si los dejas vacíos, el PDF incluye líneas para rellenar a mano.</p>
+            <button type="button" id="pdfClearSellerBtn" class="btn-quiet">Limpiar</button>
+          </div>
+        </div>
+
+        <footer class="compact-footer">
+          <button type="button" id="cancelPdfExportBtn" class="btn-quiet">Cancelar</button>
+          <div class="compact-footer-right">
+            <button type="button" id="pdfSaveOnlyBtn" class="btn-tonal">Solo guardar</button>
+            <button type="button" id="pdfShareBtn" class="btn-primary">Exportar PDF</button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- Floating Visual Product Picker Modal for Price Signs -->
+    <dialog id="signPickerDialog" class="m3-dialog sign-picker-dialog" closedby="any" aria-labelledby="signPickerTitle">
+      <div class="sign-picker-surface">
+        <header class="sheet-header sign-picker-header">
+          <div>
+            <h2 id="signPickerTitle" class="sheet-title" tabindex="-1">Elegir productos</h2>
+            <p class="sheet-subtitle" id="signPickerContextBadge">Cartel #1 · Toca un producto para agregarlo</p>
+          </div>
+          <button type="button" class="dialog-close-circle" id="closeSignPickerBtn" aria-label="Cerrar selector de productos">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="sign-picker-controls">
+          <div class="signs-picker-search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+              <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <input
+              type="search"
+              id="signPickerModalSearch"
+              class="signs-picker-input"
+              placeholder="Buscar nombre, medida o SKU..."
+              autocomplete="off"
+            />
+            <button type="button" id="signPickerModalClear" class="icon-btn-sm" hidden aria-label="Limpiar búsqueda">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="sign-picker-cats" id="signPickerCatScroll" role="tablist" aria-label="Filtrar por categoría"></div>
+        </div>
+
+        <div class="sign-picker-body" id="signPickerBody">
+          <div class="sign-picker-grid" id="signPickerGrid"></div>
+          <button type="button" id="signPickerLoadMoreBtn" class="btn-tonal sign-picker-more-btn" hidden>Mostrar más productos</button>
+        </div>
+
+        <div class="sign-picker-variant-tray" id="signPickerVariantTray" hidden></div>
+
+        <footer class="sign-picker-footer">
+          <span class="sign-picker-summary-text" id="signPickerSummaryText">0 precios seleccionados</span>
+          <button type="button" id="signPickerDoneBtn" class="btn-primary">Listo · Ver cartel</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- Snackbar / Undo Toast Stack -->
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+    <!-- Login Overlay -->
+    <div id="cannonLoginOverlay" class="cannon-login-overlay" hidden>
+      <section class="cannon-login-card" aria-labelledby="cannonLoginTitle">
+        <div class="cannon-login-brand">
+          <img src="/static/icon.svg" alt="" width="44" height="44" />
+          <div>
+            <h1 id="cannonLoginTitle">Cannon Home</h1>
+            <p>Consulta de precios y cotizador</p>
+          </div>
+        </div>
+        <form id="cannonLoginForm" class="cannon-login-form" novalidate>
+          <label class="cannon-field">
+            <span>Tu nombre o alias</span>
+            <input id="cannonLoginAlias" type="text" maxlength="40" autocomplete="name" placeholder="Ej. Pedro" required />
+          </label>
+          <label class="cannon-field">
+            <span>Clave de acceso</span>
+            <input id="cannonLoginClave" type="password" autocomplete="current-password" placeholder="Ingresa la clave" required />
+          </label>
+          <p id="cannonLoginError" class="cannon-login-error" role="alert" hidden></p>
+          <button id="cannonLoginSubmit" type="submit" class="btn-primary cannon-btn-full">Entrar</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Admin Panel Dialog -->
+    <dialog id="cannonAdminDialog" class="m3-dialog cannon-admin-dialog" aria-labelledby="cannonAdminTitle">
+      <div class="dialog-sheet cannon-admin-sheet">
+        <header class="dialog-header">
+          <div>
+            <h2 id="cannonAdminTitle">Panel Administrador</h2>
+            <p class="dialog-sub">Gestión de catálogo, campaña, clave y sesiones</p>
+          </div>
+          <button type="button" id="cannonAdminCloseBtn" class="icon-btn" aria-label="Cerrar panel admin">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </header>
+
+        <div class="cannon-admin-body">
+          <div class="cannon-admin-actions-bar">
+            <a href="/carteles" class="btn-tonal">Generador Carteles QR (/carteles)</a>
+            <a href="/api/admin/catalogo/descargar" class="btn-tonal">Descargar Excel actual</a>
+          </div>
+
+          <section class="cannon-admin-section">
+            <h3>Subir nuevo catálogo (.xlsx)</h3>
+            <form id="adminExcelForm" class="cannon-inline-form">
+              <input id="adminExcelInput" type="file" accept=".xlsx" required />
+              <button type="submit" class="btn-primary">Importar Excel</button>
+            </form>
+            <p id="adminExcelStatus" class="cannon-admin-note"></p>
+          </section>
+
+          <section class="cannon-admin-section">
+            <h3>Campaña promocional</h3>
+            <form id="adminCampanaForm" class="cannon-grid-form">
+              <label class="cannon-check">
+                <input id="adminCampanaActiva" type="checkbox" />
+                <span>Campaña activa</span>
+              </label>
+              <label class="cannon-field">
+                <span>Nombre campaña</span>
+                <input id="adminCampanaNombre" type="text" placeholder="Ej. Promociones Navidad" />
+              </label>
+              <label class="cannon-field">
+                <span>Fecha término (YYYY-MM-DD)</span>
+                <input id="adminCampanaFin" type="text" placeholder="2026-12-31" />
+              </label>
+              <button type="submit" class="btn-primary">Guardar campaña</button>
+            </form>
+          </section>
+
+          <section class="cannon-admin-section">
+            <h3>Clave de equipo</h3>
+            <p class="cannon-admin-note">Clave actual: <strong id="adminClaveActual">—</strong></p>
+            <form id="adminClaveForm" class="cannon-inline-form">
+              <input id="adminNuevaClave" type="text" minlength="4" placeholder="Nueva clave (mín. 4 caracteres)" required />
+              <button type="submit" class="btn-tonal">Rotar clave</button>
+            </form>
+          </section>
+
+          <section class="cannon-admin-section">
+            <h3>Productos manuales pendientes (<span id="adminRevisionCount">0</span>)</h3>
+            <div id="adminRevisionList" class="cannon-admin-list"></div>
+          </section>
+
+          <section class="cannon-admin-section">
+            <h3>Sesiones activas (<span id="adminSesionesCount">0</span>)</h3>
+            <div id="adminSesionesList" class="cannon-admin-list"></div>
+          </section>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="/static/vendor/zxing.min.js" defer></script>
+    <script src="/static/sound.js"></script>
+    <script src="/static/sync-bridge.js"></script>
+    <script src="/static/pdf-export.js"></script>
+    <script src="/static/sign-pdf.js"></script>
+    <script src="/static/app.js"></script>
+    <script src="/static/auth-admin.js"></script>
+  </body>
 </html>

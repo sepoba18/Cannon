@@ -7,6 +7,7 @@ load_dotenv(BASE_DIR / ".env")
 
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
 RESPALDOS_DIR = DATA_DIR / "respaldos"
+UPLOADS_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "cannon.db"
 EXCEL_PATH = Path(os.getenv("EXCEL_PATH", str(DATA_DIR / "precios.xlsx")))
 STATIC_DIR = BASE_DIR / "static"
