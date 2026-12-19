@@ -91,6 +91,12 @@
       pickerCategory: "all",
       pickerLimit: 36,
       pickerExpandedProductId: null,
+      visualEditMode: false,
+      selectedEl: "title",
+      selectedSubpart: "after",
+      packSubpart: "price",
+      customHeaders: readJson("cannon-custom-headers", []),
+      customHeadersLoaded: false,
     },
     detail: {
       productId: null,
@@ -351,6 +357,35 @@
     signPickerSummaryText: document.getElementById("signPickerSummaryText"),
     signPickerDoneBtn: document.getElementById("signPickerDoneBtn"),
     signLogoSeg: document.getElementById("signLogoSeg"),
+    signCustomHeaderPanel: document.getElementById("signCustomHeaderPanel"),
+    signHeaderFileInput: document.getElementById("signHeaderFileInput"),
+    signCustomHeaderGallery: document.getElementById("signCustomHeaderGallery"),
+    signTextHeaderPanel: document.getElementById("signTextHeaderPanel"),
+    signHeaderLine1Input: document.getElementById("signHeaderLine1Input"),
+    signHeaderLine2Input: document.getElementById("signHeaderLine2Input"),
+    signLaunchVisualEditBtn: document.getElementById("signLaunchVisualEditBtn"),
+    signsVisualEditBtn: document.getElementById("signsVisualEditBtn"),
+    signsDesignToolbar: document.getElementById("signsDesignToolbar"),
+    signElSelect: document.getElementById("signElSelect"),
+    signFontSelect: document.getElementById("signFontSelect"),
+    signElSubparts: document.getElementById("signElSubparts"),
+    signSizeGroup: document.getElementById("signSizeGroup"),
+    signSizeLabel: document.getElementById("signSizeLabel"),
+    signSizeMinusBtn: document.getElementById("signSizeMinusBtn"),
+    signSizeInput: document.getElementById("signSizeInput"),
+    signSizePlusBtn: document.getElementById("signSizePlusBtn"),
+    signSizePreset: document.getElementById("signSizePreset"),
+    signBoldBtn: document.getElementById("signBoldBtn"),
+    signCurrToggleBtn: document.getElementById("signCurrToggleBtn"),
+    signCurrencyPanel: document.getElementById("signCurrencyPanel"),
+    signCurrModeSeg: document.getElementById("signCurrModeSeg"),
+    signCurrMinusBtn: document.getElementById("signCurrMinusBtn"),
+    signCurrScaleInput: document.getElementById("signCurrScaleInput"),
+    signCurrPlusBtn: document.getElementById("signCurrPlusBtn"),
+    signCurrBoldBtn: document.getElementById("signCurrBoldBtn"),
+    signCenterXBtn: document.getElementById("signCenterXBtn"),
+    signResetElBtn: document.getElementById("signResetElBtn"),
+    signResetAllStyleBtn: document.getElementById("signResetAllStyleBtn"),
     signTitleFieldGroup: document.getElementById("signTitleFieldGroup"),
     signTitleInput: document.getElementById("signTitleInput"),
     signSubtitleFieldGroup: document.getElementById("signSubtitleFieldGroup"),
@@ -3118,6 +3153,16 @@
         mode: m,
         template: tpl,
         logo: "navidad",
+        customHeaderUrl: "",
+        headerLine1: "ESTA NAVIDAD",
+        headerLine2: "REGALA CANNON",
+        style: {
+          fontFamily: "montserrat",
+          currencyMode: "space",
+          currencyBold: null,
+          currencyScale: 100,
+          elements: {},
+        },
         title: "",
         brandSubtitle: "Cannon Home",
         heroBadge: "",
@@ -3245,6 +3290,7 @@
         tab.setAttribute("aria-selected", isOn ? "true" : "false");
       });
       if (next === "signs") {
+        loadCustomSignHeaders();
         renderSignsStudio();
       } else {
         setTimeout(syncCategoryButtons, 40);
@@ -4043,6 +4089,188 @@
       }
     }
 
+    function ensureSignStyle(sign) {
+      const api = signApi();
+      if (!sign.style || typeof sign.style !== "object") {
+        sign.style = { fontFamily: "montserrat", currencyMode: "space", currencyBold: null, currencyScale: 100, elements: {} };
+      }
+      if (!sign.style.elements || typeof sign.style.elements !== "object") {
+        sign.style.elements = {};
+      }
+      if (api.normalizeStyle) {
+        const norm = api.normalizeStyle(sign);
+        sign.style.fontFamily = norm.fontFamily;
+        sign.style.currencyMode = norm.currencyMode;
+        sign.style.currencyBold = norm.currencyBold;
+        sign.style.currencyScale = norm.currencyScale;
+      }
+      return sign.style;
+    }
+
+    function ensureElStyle(sign, elKey) {
+      const st = ensureSignStyle(sign);
+      if (!st.elements[elKey] || typeof st.elements[elKey] !== "object") {
+        st.elements[elKey] = { x: 0, y: 0 };
+      }
+      return st.elements[elKey];
+    }
+
+    function ptToCqw(pt) {
+      return ((Number(pt) || 0) / 612 * 100).toFixed(3) + "cqw";
+    }
+
+    function getFontCssForFamily(fam) {
+      const api = signApi();
+      const fams = api.FONT_FAMILIES || [];
+      const found = fams.find((f) => f.id === fam);
+      return found ? found.css : '"Montserrat", sans-serif';
+    }
+
+    function getEditableElementsForSign(sign) {
+      if (!sign) return [];
+      const tpl = sign.template || "list";
+      const list = [{ id: "header", label: sign.logo === "custom_text" ? "Encabezado (texto)" : "Logo / Encabezado" }];
+      if (tpl === "highlight") {
+        list.push(
+          { id: "title", label: "Título producto" },
+          { id: "priceBefore", label: "Precio ANTES" },
+          { id: "priceAfter", label: "Precio AHORA" }
+        );
+      } else if (tpl === "pack") {
+        list.push({ id: "packBody", label: "Bloques y precios Pack" });
+      } else if (tpl === "full_single") {
+        list.push(
+          { id: "title", label: "Título producto" },
+          { id: "subtitle", label: "Marca / Subtítulo" },
+          { id: "priceBefore", label: "Precio Normal" },
+          { id: "priceAfter", label: "Precio Ahora grande" }
+        );
+      } else if (tpl === "full_pct_table") {
+        list.push(
+          { id: "title", label: "Título producto" },
+          { id: "subtitle", label: "Marca / Subtítulo" },
+          { id: "hero", label: "Porcentaje % Dcto" },
+          { id: "tableHead", label: "Encabezados ANTES/AHORA" },
+          { id: "rows", label: "Lista de precios" }
+        );
+      } else {
+        list.push(
+          { id: "tableHead", label: "Encabezados ANTES/AHORA" },
+          { id: "rows", label: "Lista de precios" }
+        );
+        if (sign.showQr !== false) list.push({ id: "qr", label: "Banner QR" });
+      }
+      list.push({ id: "footer", label: "Pie de cartel" });
+      return list;
+    }
+
+    function renderPriceHtml(raw, style, isBold) {
+      const api = signApi();
+      const parts = api.formatPriceParts
+        ? api.formatPriceParts(raw, style)
+        : { hasDollar: false, symbol: "", gap: "", numberText: String(raw || ""), fullText: String(raw || "") };
+      if (!parts.fullText) return "";
+      if (!parts.hasDollar) return escapeHtml(parts.numberText);
+      const scalePct = (style && style.currencyScale ? style.currencyScale : 100) / 100;
+      const currBold = style && typeof style.currencyBold === "boolean" ? style.currencyBold : Boolean(isBold);
+      const liftStyle = scalePct < 0.9 ? "vertical-align:0.12em;" : "";
+      const currCss = `font-size:${(scalePct * 100).toFixed(0)}%;font-weight:${currBold ? 700 : 400};${liftStyle}`;
+      const gapHtml = parts.gap ? " " : "";
+      return `<span class="sp-curr" style="${currCss}">$</span>${gapHtml}${escapeHtml(parts.numberText)}`;
+    }
+
+    async function loadCustomSignHeaders(force) {
+      if (!canTalkToBackend() || (state.signs.customHeadersLoaded && !force)) return;
+      try {
+        const res = await fetch("/api/sign-headers", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.headers)) {
+          state.signs.customHeaders = data.headers;
+          state.signs.customHeadersLoaded = true;
+          writeJson("cannon-custom-headers", data.headers);
+          const active = getActiveSign();
+          if (active && els.signCustomHeaderGallery) renderCustomHeaderGallery(active);
+        }
+      } catch {
+        // Keep local cache fallback
+      }
+    }
+
+    function renderCustomHeaderGallery(sign) {
+      if (!els.signCustomHeaderGallery) return;
+      const list = Array.isArray(state.signs.customHeaders) ? state.signs.customHeaders : [];
+      els.signCustomHeaderGallery.innerHTML = "";
+      if (!list.length) {
+        els.signCustomHeaderGallery.innerHTML = `<div class="sign-hdr-empty">Sube un logo o banner PNG/JPG/WebP. Quedará guardado para reutilizar en futuras promociones.</div>`;
+        return;
+      }
+      list.forEach((hdr) => {
+        const isOn = sign.logo === "custom_image" && sign.customHeaderUrl === hdr.url;
+        const chip = document.createElement("div");
+        chip.className = `sign-hdr-chip ${isOn ? "is-active" : ""}`;
+        const pickBtn = document.createElement("button");
+        pickBtn.type = "button";
+        pickBtn.className = "sign-hdr-pick";
+        pickBtn.title = hdr.name || "Encabezado";
+        pickBtn.innerHTML = `<img src="${escapeHtml(hdr.url)}" alt="${escapeHtml(hdr.name || "")}" /><span>${escapeHtml(hdr.name || "Imagen")}</span>`;
+        pickBtn.addEventListener("click", () => {
+          playSound("tap");
+          sign.logo = "custom_image";
+          sign.customHeaderUrl = hdr.url;
+          persistSigns();
+          renderCustomHeaderGallery(sign);
+          renderSignPreview();
+          renderDesignToolbar();
+        });
+        chip.appendChild(pickBtn);
+
+        if (hdr.id && !String(hdr.id).startsWith("local_")) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "sign-hdr-del";
+          delBtn.setAttribute("aria-label", `Eliminar ${hdr.name || "imagen"}`);
+          delBtn.textContent = "×";
+          delBtn.addEventListener("click", async (evt) => {
+            evt.stopPropagation();
+            if (delBtn.dataset.confirm !== "1") {
+              delBtn.dataset.confirm = "1";
+              delBtn.textContent = "?";
+              setTimeout(() => {
+                if (delBtn.isConnected) {
+                  delBtn.dataset.confirm = "0";
+                  delBtn.textContent = "×";
+                }
+              }, 3500);
+              return;
+            }
+            playSound("remove");
+            try {
+              const r = await fetch(`/api/sign-headers/${encodeURIComponent(hdr.id)}`, {
+                method: "DELETE",
+                credentials: "same-origin",
+              });
+              if (r.ok) {
+                state.signs.customHeaders = state.signs.customHeaders.filter((x) => x.id !== hdr.id);
+                writeJson("cannon-custom-headers", state.signs.customHeaders);
+                if (sign.customHeaderUrl === hdr.url) {
+                  sign.logo = "navidad";
+                  sign.customHeaderUrl = "";
+                  persistSigns();
+                }
+                renderSignContentEditor(sign);
+                renderSignPreview();
+              }
+            } catch {
+              showToast("No se pudo eliminar la imagen en el servidor");
+            }
+          });
+          chip.appendChild(delBtn);
+        }
+        els.signCustomHeaderGallery.appendChild(chip);
+      });
+    }
+
     function renderSignContentEditor(sign) {
       if (!sign) return;
       if (els.signLogoSeg) {
@@ -4051,6 +4279,20 @@
           b.classList.toggle("is-active", on);
           b.setAttribute("aria-checked", on ? "true" : "false");
         });
+      }
+      if (els.signCustomHeaderPanel) {
+        const isCustomImg = sign.logo === "custom_image";
+        els.signCustomHeaderPanel.hidden = !isCustomImg;
+        if (isCustomImg) renderCustomHeaderGallery(sign);
+      }
+      if (els.signTextHeaderPanel) {
+        els.signTextHeaderPanel.hidden = sign.logo !== "custom_text";
+      }
+      if (els.signHeaderLine1Input && document.activeElement !== els.signHeaderLine1Input) {
+        els.signHeaderLine1Input.value = sign.headerLine1 || "";
+      }
+      if (els.signHeaderLine2Input && document.activeElement !== els.signHeaderLine2Input) {
+        els.signHeaderLine2Input.value = sign.headerLine2 || "";
       }
 
       const tpl = sign.template || "list";
@@ -4312,11 +4554,75 @@
       });
     }
 
+    function elTransformCss(elSt) {
+      const dx = elSt && elSt.x ? elSt.x : 0;
+      const dy = elSt && elSt.y ? elSt.y : 0;
+      if (!dx && !dy) return "";
+      return `transform:translate(${ptToCqw(dx)}, ${ptToCqw(dy)});`;
+    }
+
+    function elEditAttrs(elKey, isActiveSlot) {
+      if (!isActiveSlot) return "";
+      const isSelected = state.signs.visualEditMode && state.signs.selectedEl === elKey;
+      const cls = isSelected ? " is-el-selected" : "";
+      return ` data-sign-el="${elKey}" data-sel-cls="${cls}"`;
+    }
+
+    function resizeHandleHtml(elKey, isActiveSlot) {
+      if (!isActiveSlot || !state.signs.visualEditMode || state.signs.selectedEl !== elKey) return "";
+      return `<span class="se-resize-handle" data-resize-el="${elKey}" title="Arrastra para cambiar tamaño"></span>`;
+    }
+
+    function buildHeaderHtml(sign, isFull, style, defs, isActiveSlot) {
+      const eh = (style.elements && style.elements.header) || {};
+      const selCls = isActiveSlot && state.signs.visualEditMode && state.signs.selectedEl === "header" ? " is-el-selected" : "";
+      const tCss = elTransformCss(eh);
+
+      if (sign.logo === "custom_text") {
+        const l1 = String(sign.headerLine1 || "ESTA NAVIDAD").trim();
+        const l2 = String(sign.headerLine2 || "REGALA CANNON").trim();
+        const l2Sz = Number(eh.size) || defs.header.size;
+        const l1Sz = Math.max(9, Math.round(l2Sz * 0.78 * 10) / 10);
+        const l2Bold = typeof eh.bold === "boolean" ? eh.bold : true;
+        return `
+          <div class="sp-header-text ${isFull ? "is-full" : "is-half"} sp-editable${selCls}" data-sign-el="header" style="${tCss}">
+            ${l1 ? `<span class="sp-ht-l1" style="font-size:${ptToCqw(l1Sz)};">${escapeHtml(l1)}</span>` : ""}
+            ${l2 ? `<span class="sp-ht-l2" style="font-size:${ptToCqw(l2Sz)};font-weight:${l2Bold ? 700 : 400};">${escapeHtml(l2)}</span>` : ""}
+            ${resizeHandleHtml("header", isActiveSlot)}
+          </div>`;
+      }
+
+      let logoSrc = sign.logo === "cannon_home" ? "/static/assets/print/logo-cannon-home.jpg" : "/static/assets/print/logo-navidad.jpg";
+      if (sign.logo === "custom_image" && sign.customHeaderUrl) {
+        logoSrc = sign.customHeaderUrl;
+      }
+      const wPt = Number(eh.size) || defs.header.size;
+      const maxHStyle = eh.size ? "max-height:none;" : `max-height:${ptToCqw(isFull ? 86 : 56)};`;
+      return `
+        <div class="sp-header-wrap ${isFull ? "is-full" : "is-half"} sp-editable${selCls}" data-sign-el="header" style="${tCss}">
+          <img src="${escapeHtml(logoSrc)}" alt="Encabezado" class="${isFull ? "sp-logo-full" : "sp-logo-half"}" style="width:${ptToCqw(wPt)};${maxHStyle}" draggable="false" />
+          ${resizeHandleHtml("header", isActiveSlot)}
+        </div>`;
+    }
+
     function buildSlotHtml(sign, isFull) {
-      const logoSrc = sign.logo === "cannon_home" ? "/static/assets/print/logo-cannon-home.jpg" : "/static/assets/print/logo-navidad.jpg";
+      const api = signApi();
+      const style = api.normalizeStyle ? api.normalizeStyle(sign) : ensureSignStyle(sign);
+      const defs = api.getLayoutDefaults ? api.getLayoutDefaults(sign) : null;
+      const fontCss = getFontCssForFamily(style.fontFamily);
       const tpl = sign.template || "list";
-      const activeCls = sign.id === state.signs.activeId ? "is-active-slot" : "";
-      const slotCls = `sign-slot ${isFull ? "is-full" : "is-half"} ${activeCls}`;
+      const isActiveSlot = sign.id === state.signs.activeId;
+      const activeCls = isActiveSlot ? "is-active-slot" : "";
+      const editCls = isActiveSlot && state.signs.visualEditMode ? "is-visual-edit" : "";
+      const slotCls = `sign-slot ${isFull ? "is-full" : "is-half"} ${activeCls} ${editCls}`;
+      const selOf = (k) => (isActiveSlot && state.signs.visualEditMode && state.signs.selectedEl === k ? " is-el-selected" : "");
+      const stOf = (k) => (style.elements && style.elements[k]) || {};
+
+      const headerHtml = buildHeaderHtml(sign, isFull, style, defs, isActiveSlot);
+      const eFoot = stOf("footer");
+      const footSz = Number(eFoot.size) || defs.footer.size;
+      const footBold = typeof eFoot.bold === "boolean" ? eFoot.bold : defs.footer.bold;
+      const footerHtml = `<div class="sp-footer-txt sp-editable${selOf("footer")}" data-sign-el="footer" style="font-size:${ptToCqw(footSz)};font-weight:${footBold ? 700 : 400};${elTransformCss(eFoot)}">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}${resizeHandleHtml("footer", isActiveSlot)}</div>`;
 
       const hasContent =
         tpl === "pack"
@@ -4327,13 +4633,13 @@
 
       if (!hasContent) {
         return `
-          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}">
-            <img src="${logoSrc}" alt="Logo Cannon" class="${isFull ? "sp-logo-full" : "sp-logo-half"}" />
+          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}" style="font-family:${fontCss};">
+            ${headerHtml}
             <div class="sign-slot-unfilled">
               <strong>Cartel listo para llenar</strong>
               <span>Toca «Agregar productos» para elegir del catálogo</span>
             </div>
-            <div class="sp-footer-txt">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}</div>
+            ${footerHtml}
           </div>`;
       }
 
@@ -4346,117 +4652,178 @@
 
       if (!isFull && tpl === "highlight") {
         const r0 = (sign.rows && sign.rows[0]) || {};
+        const eTitle = stOf("title");
+        const titleSz = Number(eTitle.size) || defs.title.size;
+        const titleBold = typeof eTitle.bold === "boolean" ? eTitle.bold : defs.title.bold;
+        const eBef = stOf("priceBefore");
+        const befSz = Number(eBef.size) || defs.priceBefore.size;
+        const befBold = typeof eBef.bold === "boolean" ? eBef.bold : defs.priceBefore.bold;
+        const eAft = stOf("priceAfter");
+        const aftSz = Number(eAft.size) || defs.priceAfter.size;
+        const aftBold = typeof eAft.bold === "boolean" ? eAft.bold : defs.priceAfter.bold;
         return `
-          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}">
-            <img src="${logoSrc}" alt="Logo Cannon" class="sp-logo-half" />
+          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}" style="font-family:${fontCss};">
+            ${headerHtml}
             <hr class="sp-teal-rule" />
-            <div class="sp-hl-title">${escapeHtml(derivedSlotTitle)}</div>
+            <div class="sp-hl-title sp-editable${selOf("title")}" data-sign-el="title" style="font-size:${ptToCqw(titleSz)};font-weight:${titleBold ? 700 : 400};${elTransformCss(eTitle)}">${escapeHtml(derivedSlotTitle)}${resizeHandleHtml("title", isActiveSlot)}</div>
             <hr class="sp-teal-rule" />
             <div class="sp-hl-prices">
               ${
                 r0.beforeText
-                  ? `<div class="sp-hl-col"><span class="sp-hl-lbl">ANTES</span><span class="sp-hl-val">${escapeHtml(r0.beforeText)}</span></div>`
+                  ? `<div class="sp-hl-col sp-editable${selOf("priceBefore")}" data-sign-el="priceBefore" style="${elTransformCss(eBef)}"><span class="sp-hl-lbl">ANTES</span><span class="sp-hl-val" style="font-size:${ptToCqw(befSz)};font-weight:${befBold ? 700 : 400};">${renderPriceHtml(r0.beforeText, style, befBold)}</span>${resizeHandleHtml("priceBefore", isActiveSlot)}</div>`
                   : `<div></div>`
               }
-              <div class="sp-hl-col"><span class="sp-hl-lbl is-bold">AHORA</span><span class="sp-hl-val is-bold">${escapeHtml(r0.afterText || "")}</span></div>
+              <div class="sp-hl-col sp-editable${selOf("priceAfter")}" data-sign-el="priceAfter" style="${elTransformCss(eAft)}"><span class="sp-hl-lbl is-bold">AHORA</span><span class="sp-hl-val is-bold" style="font-size:${ptToCqw(aftSz)};font-weight:${aftBold ? 700 : 400};">${renderPriceHtml(r0.afterText || "", style, aftBold)}</span>${resizeHandleHtml("priceAfter", isActiveSlot)}</div>
             </div>
-            <div class="sp-footer-txt">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}</div>
+            ${footerHtml}
           </div>`;
       }
 
       if (!isFull && tpl === "pack") {
-        const groups = Array.isArray(sign.packGroups) && sign.packGroups.length
-          ? sign.packGroups
-          : [];
+        const ePack = stOf("packBody");
+        const pTitleSz = Number(ePack.titleSize) || defs.packBody.titleSize;
+        const pRowSz = Number(ePack.size) || defs.packBody.size;
+        const pTitleBold = typeof ePack.titleBold === "boolean" ? ePack.titleBold : defs.packBody.titleBold;
+        const pQtyBold = typeof ePack.qtyBold === "boolean" ? ePack.qtyBold : defs.packBody.qtyBold;
+        const pPriceBold = typeof ePack.priceBold === "boolean" ? ePack.priceBold : defs.packBody.priceBold;
+        const groups = Array.isArray(sign.packGroups) && sign.packGroups.length ? sign.packGroups : [];
         const groupsHtml = groups
           .slice(0, 2)
           .map(
             (g) => `
             <div class="sp-pack-group">
-              <div class="sp-pack-group-title">${escapeHtml(g.title || "")}</div>
+              <div class="sp-pack-group-title" style="font-size:${ptToCqw(pTitleSz)};font-weight:${pTitleBold ? 700 : 400};">${escapeHtml(g.title || "")}</div>
               ${(g.tiers || [])
                 .slice(0, 4)
                 .map(
-                  (t) => `<div class="sp-pack-tier-row"><span class="sp-pack-qty">${escapeHtml(t.qtyLabel || "")}</span><span class="sp-pack-price">${escapeHtml(t.priceText || "")}</span></div>`
+                  (t) => `<div class="sp-pack-tier-row"><span class="sp-pack-qty" style="font-size:${ptToCqw(pRowSz)};font-weight:${pQtyBold ? 700 : 400};">${escapeHtml(t.qtyLabel || "")}</span><span class="sp-pack-price" style="font-size:${ptToCqw(pRowSz + 1)};font-weight:${pPriceBold ? 700 : 400};">${renderPriceHtml(t.priceText || "", style, pPriceBold)}</span></div>`
                 )
                 .join("")}
             </div>`
           )
           .join("");
         return `
-          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}">
-            <img src="${logoSrc}" alt="Logo Cannon" class="sp-logo-half" />
+          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}" style="font-family:${fontCss};">
+            ${headerHtml}
             <hr class="sp-teal-rule sp-pack-rule" />
-            <div class="sp-pack-body">${groupsHtml}</div>
+            <div class="sp-pack-body sp-editable${selOf("packBody")}" data-sign-el="packBody" style="${elTransformCss(ePack)}">${groupsHtml}${resizeHandleHtml("packBody", isActiveSlot)}</div>
             <hr class="sp-teal-rule sp-pack-end-rule" />
-            <div class="sp-footer-txt">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}</div>
+            ${footerHtml}
           </div>`;
       }
 
       if (!isFull) {
         const rows = (sign.rows || []).slice(0, 8);
         const denseCls = rows.length >= 6 ? "is-dense" : "";
+        const eTh = stOf("tableHead");
+        const thSz = Number(eTh.size) || defs.tableHead.size;
+        const thBold = typeof eTh.bold === "boolean" ? eTh.bold : true;
+        const eRows = stOf("rows");
+        const lblSz = Number(eRows.labelSize) || Number(eRows.size) || defs.rows.labelSize;
+        const befSz = Number(eRows.beforeSize) || Number(eRows.size) || defs.rows.beforeSize;
+        const aftSz = Number(eRows.afterSize) || Number(eRows.size) || defs.rows.afterSize;
+        const lblBold = typeof eRows.labelBold === "boolean" ? eRows.labelBold : defs.rows.labelBold;
+        const befBold = typeof eRows.beforeBold === "boolean" ? eRows.beforeBold : defs.rows.beforeBold;
+        const aftBold = typeof eRows.afterBold === "boolean" ? eRows.afterBold : defs.rows.afterBold;
+        const eQr = stOf("qr");
+        const qrW = Number(eQr.size) || defs.qr.size;
         return `
-          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}">
-            <img src="${logoSrc}" alt="Logo Cannon" class="sp-logo-half" />
-            <div class="sp-table-head"><span></span><span>ANTES</span><span>AHORA</span></div>
-            <div class="sp-list-rows ${denseCls}">
+          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}" style="font-family:${fontCss};">
+            ${headerHtml}
+            <div class="sp-table-head sp-editable${selOf("tableHead")}" data-sign-el="tableHead" style="font-size:${ptToCqw(thSz)};${elTransformCss(eTh)}"><span></span><span>ANTES</span><span style="font-weight:${thBold ? 700 : 400};">AHORA</span>${resizeHandleHtml("tableHead", isActiveSlot)}</div>
+            <div class="sp-list-rows ${denseCls} sp-editable${selOf("rows")}" data-sign-el="rows" style="${elTransformCss(eRows)}">
               ${rows
                 .map(
-                  (r) => `<div class="sp-list-row"><span class="sp-lbl">${escapeHtml(r.label || "")}</span><span class="sp-bef">${escapeHtml(r.beforeText || "")}</span><span class="sp-aft">${escapeHtml(r.afterText || "")}</span></div>`
+                  (r) => `<div class="sp-list-row"><span class="sp-lbl" style="font-size:${ptToCqw(lblSz)};font-weight:${lblBold ? 700 : 400};">${escapeHtml(r.label || "")}</span><span class="sp-bef" style="font-size:${ptToCqw(befSz)};font-weight:${befBold ? 700 : 400};">${renderPriceHtml(r.beforeText || "", style, befBold)}</span><span class="sp-aft" style="font-size:${ptToCqw(aftSz)};font-weight:${aftBold ? 700 : 400};">${renderPriceHtml(r.afterText || "", style, aftBold)}</span></div>`
                 )
                 .join("")}
+              ${resizeHandleHtml("rows", isActiveSlot)}
             </div>
-            ${sign.showQr !== false ? `<img src="/static/assets/print/qr-banner.png" alt="Escanea el QR" class="sp-qr-banner" />` : ""}
-            <div class="sp-footer-txt">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}</div>
+            ${
+              sign.showQr !== false
+                ? `<div class="sp-qr-wrap sp-editable${selOf("qr")}" data-sign-el="qr" style="${elTransformCss(eQr)}"><img src="/static/assets/print/qr-banner.png" alt="Escanea el QR" class="sp-qr-banner" style="width:${ptToCqw(qrW)};" draggable="false" />${resizeHandleHtml("qr", isActiveSlot)}</div>`
+                : ""
+            }
+            ${footerHtml}
           </div>`;
       }
 
       // Full-page templates
+      const eTitle = stOf("title");
+      const titleSz = Number(eTitle.size) || defs.title.size;
+      const titleBold = typeof eTitle.bold === "boolean" ? eTitle.bold : defs.title.bold;
+      const eSub = stOf("subtitle");
+      const subSz = Number(eSub.size) || defs.subtitle.size;
+      const subBold = typeof eSub.bold === "boolean" ? eSub.bold : defs.subtitle.bold;
+
       if (tpl === "full_single") {
         const r0 = (sign.rows && sign.rows[0]) || {};
+        const eBef = stOf("priceBefore");
+        const befSz = Number(eBef.size) || defs.priceBefore.size;
+        const befBold = typeof eBef.bold === "boolean" ? eBef.bold : defs.priceBefore.bold;
+        const eAft = stOf("priceAfter");
+        const aftSz = Number(eAft.size) || defs.priceAfter.size;
+        const aftBold = typeof eAft.bold === "boolean" ? eAft.bold : defs.priceAfter.bold;
         return `
-          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}">
-            <img src="${logoSrc}" alt="Logo Cannon" class="sp-logo-full" />
-            <div class="sp-full-title">${escapeHtml(derivedSlotTitle)}</div>
-            <div class="sp-full-sub">${escapeHtml(sign.brandSubtitle || "Cannon Home")}</div>
+          <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}" style="font-family:${fontCss};">
+            ${headerHtml}
+            <div class="sp-full-title sp-editable${selOf("title")}" data-sign-el="title" style="font-size:${ptToCqw(titleSz)};font-weight:${titleBold ? 700 : 400};${elTransformCss(eTitle)}">${escapeHtml(derivedSlotTitle)}${resizeHandleHtml("title", isActiveSlot)}</div>
+            <div class="sp-full-sub sp-editable${selOf("subtitle")}" data-sign-el="subtitle" style="font-size:${ptToCqw(subSz)};font-weight:${subBold ? 700 : 400};${elTransformCss(eSub)}">${escapeHtml(sign.brandSubtitle || "Cannon Home")}${resizeHandleHtml("subtitle", isActiveSlot)}</div>
             <hr class="sp-teal-rule" />
             ${
               r0.beforeText
-                ? `<div class="sp-full-normal-lbl">Normal</div><div class="sp-full-normal-val">${escapeHtml(r0.beforeText)}</div>`
+                ? `<div class="sp-editable${selOf("priceBefore")}" data-sign-el="priceBefore" style="text-align:center;${elTransformCss(eBef)}"><div class="sp-full-normal-lbl" style="font-size:${ptToCqw(Math.min(34, befSz))};">Normal</div><div class="sp-full-normal-val" style="font-size:${ptToCqw(befSz)};font-weight:${befBold ? 700 : 400};">${renderPriceHtml(r0.beforeText, style, befBold)}</div>${resizeHandleHtml("priceBefore", isActiveSlot)}</div>`
                 : ""
             }
-            <div class="sp-full-ahora-lbl">Ahora</div>
-            <div class="sp-full-ahora-val">${escapeHtml(r0.afterText || "")}</div>
+            <div class="sp-editable${selOf("priceAfter")}" data-sign-el="priceAfter" style="text-align:center;${elTransformCss(eAft)}">
+              <div class="sp-full-ahora-lbl">Ahora</div>
+              <div class="sp-full-ahora-val" style="font-size:${ptToCqw(aftSz)};font-weight:${aftBold ? 700 : 400};">${renderPriceHtml(r0.afterText || "", style, aftBold)}</div>
+              ${resizeHandleHtml("priceAfter", isActiveSlot)}
+            </div>
             <hr class="sp-teal-rule" />
-            <div class="sp-footer-txt">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}</div>
+            ${footerHtml}
           </div>`;
       }
 
       // full_pct_table
+      const eHero = stOf("hero");
+      const heroSz = Number(eHero.size) || defs.hero.size;
+      const heroBold = typeof eHero.bold === "boolean" ? eHero.bold : defs.hero.bold;
+      const heroScale = heroSz / 132;
       const heroRaw = String(sign.heroBadge || "").trim();
       const hastaMatch = heroRaw.match(/^(hasta\s+)?(\d{1,3})\s*%?/i);
       const heroHtml = hastaMatch
-        ? `<div class="sp-full-pct-block">${hastaMatch[1] ? `<div class="sp-pct-hasta">HASTA</div>` : ""}<div class="sp-full-pct-hero"><span class="sp-pct-digits">${escapeHtml(hastaMatch[2])}</span><span class="sp-pct-right"><span class="sp-pct-sym">%</span><span class="sp-pct-word">Dcto</span></span></div></div>`
-        : `<div class="sp-full-ahora-val">${escapeHtml(heroRaw)}</div>`;
+        ? `<div class="sp-full-pct-block sp-editable${selOf("hero")}" data-sign-el="hero" style="${elTransformCss(eHero)}">${hastaMatch[1] ? `<div class="sp-pct-hasta" style="font-size:${ptToCqw(Math.max(11, 18 * heroScale))};">HASTA</div>` : ""}<div class="sp-full-pct-hero"><span class="sp-pct-digits" style="font-size:${ptToCqw(heroSz)};font-weight:${heroBold ? 700 : 400};">${escapeHtml(hastaMatch[2])}</span><span class="sp-pct-right"><span class="sp-pct-sym" style="font-size:${ptToCqw(Math.max(16, 72 * heroScale))};font-weight:${heroBold ? 700 : 400};">%</span><span class="sp-pct-word" style="font-size:${ptToCqw(Math.max(12, 34 * heroScale))};">Dcto</span></span></div>${resizeHandleHtml("hero", isActiveSlot)}</div>`
+        : `<div class="sp-full-ahora-val sp-editable${selOf("hero")}" data-sign-el="hero" style="font-size:${ptToCqw(Number(eHero.size) || 58)};font-weight:${heroBold ? 700 : 400};${elTransformCss(eHero)}">${escapeHtml(heroRaw)}${resizeHandleHtml("hero", isActiveSlot)}</div>`;
       const rows = (sign.rows || []).slice(0, 6);
+      const eTh = stOf("tableHead");
+      const thSz = Number(eTh.size) || defs.tableHead.size;
+      const thBold = typeof eTh.bold === "boolean" ? eTh.bold : true;
+      const eRows = stOf("rows");
+      const lblSz = Number(eRows.labelSize) || Number(eRows.size) || defs.rows.labelSize;
+      const befSz = Number(eRows.beforeSize) || Number(eRows.size) || defs.rows.beforeSize;
+      const aftSz = Number(eRows.afterSize) || Number(eRows.size) || defs.rows.afterSize;
+      const lblBold = typeof eRows.labelBold === "boolean" ? eRows.labelBold : defs.rows.labelBold;
+      const befBold = typeof eRows.beforeBold === "boolean" ? eRows.beforeBold : defs.rows.beforeBold;
+      const aftBold = typeof eRows.afterBold === "boolean" ? eRows.afterBold : defs.rows.afterBold;
       return `
-        <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}">
-          <img src="${logoSrc}" alt="Logo Cannon" class="sp-logo-full" />
-          <div class="sp-full-title">${escapeHtml(derivedSlotTitle)}</div>
-          <div class="sp-full-sub">${escapeHtml(sign.brandSubtitle || "Cannon Home")}</div>
+        <div class="${slotCls}" data-slot-sign-id="${escapeHtml(sign.id)}" style="font-family:${fontCss};">
+          ${headerHtml}
+          <div class="sp-full-title sp-editable${selOf("title")}" data-sign-el="title" style="font-size:${ptToCqw(titleSz)};font-weight:${titleBold ? 700 : 400};${elTransformCss(eTitle)}">${escapeHtml(derivedSlotTitle)}${resizeHandleHtml("title", isActiveSlot)}</div>
+          <div class="sp-full-sub sp-editable${selOf("subtitle")}" data-sign-el="subtitle" style="font-size:${ptToCqw(subSz)};font-weight:${subBold ? 700 : 400};${elTransformCss(eSub)}">${escapeHtml(sign.brandSubtitle || "Cannon Home")}${resizeHandleHtml("subtitle", isActiveSlot)}</div>
           <hr class="sp-teal-rule" />
           ${heroHtml}
-          <div class="sp-table-head"><span></span><span>ANTES</span><span>AHORA</span></div>
-          <div class="sp-list-rows">
+          <div class="sp-table-head sp-editable${selOf("tableHead")}" data-sign-el="tableHead" style="font-size:${ptToCqw(thSz)};${elTransformCss(eTh)}"><span></span><span>ANTES</span><span style="font-weight:${thBold ? 700 : 400};">AHORA</span>${resizeHandleHtml("tableHead", isActiveSlot)}</div>
+          <div class="sp-list-rows sp-editable${selOf("rows")}" data-sign-el="rows" style="${elTransformCss(eRows)}">
             ${rows
               .map(
-                (r) => `<div class="sp-list-row"><span class="sp-lbl">${escapeHtml(r.label || "")}</span><span class="sp-bef">${escapeHtml(r.beforeText || "")}</span><span class="sp-aft">${escapeHtml(r.afterText || "")}</span></div>`
+                (r) => `<div class="sp-list-row"><span class="sp-lbl" style="font-size:${ptToCqw(lblSz)};font-weight:${lblBold ? 700 : 400};">${escapeHtml(r.label || "")}</span><span class="sp-bef" style="font-size:${ptToCqw(befSz)};font-weight:${befBold ? 700 : 400};">${renderPriceHtml(r.beforeText || "", style, befBold)}</span><span class="sp-aft" style="font-size:${ptToCqw(aftSz)};font-weight:${aftBold ? 700 : 400};">${renderPriceHtml(r.afterText || "", style, aftBold)}</span></div>`
               )
               .join("")}
+            ${resizeHandleHtml("rows", isActiveSlot)}
           </div>
           <hr class="sp-teal-rule" />
-          <div class="sp-footer-txt">${escapeHtml(sign.footerText || "CONFIRMAR PRECIOS EN CAJA")}</div>
+          ${footerHtml}
         </div>`;
     }
 
@@ -4489,14 +4856,15 @@
       if (els.signsNextPageBtn) els.signsNextPageBtn.disabled = state.signs.previewPage >= pages.length - 1;
 
       const pg = pages[state.signs.previewPage];
+      const snapGuide = `<div class="sign-snap-guide-x" id="signSnapGuideX" hidden></div>`;
       if (pg.type === "full") {
-        els.signsPaperStage.innerHTML = `<div class="sign-paper">${buildSlotHtml(pg.sign, true)}</div>`;
+        els.signsPaperStage.innerHTML = `<div class="sign-paper">${snapGuide}${buildSlotHtml(pg.sign, true)}</div>`;
       } else {
         const topHtml = pg.top ? buildSlotHtml(pg.top, false) : "";
         const bottomHtml = pg.bottom
           ? buildSlotHtml(pg.bottom, false)
           : `<div class="sign-slot-empty"><button type="button" id="fillBottomHalfBtn" class="sign-empty-fill-btn">+ Agregar 2° cartel en mitad inferior</button></div>`;
-        els.signsPaperStage.innerHTML = `<div class="sign-paper">${topHtml}<div class="sign-cut-line" aria-hidden="true"></div>${bottomHtml}</div>`;
+        els.signsPaperStage.innerHTML = `<div class="sign-paper">${snapGuide}${topHtml}<div class="sign-cut-line" aria-hidden="true"></div>${bottomHtml}</div>`;
       }
 
       els.signsPaperStage.querySelectorAll("[data-slot-sign-id]").forEach((el) => {
@@ -4523,6 +4891,251 @@
           renderSignsStudio();
           scrollSignsEditorToTop();
         });
+      }
+
+      renderDesignToolbar();
+    }
+
+    function getActiveElementMetrics(sign, elKey) {
+      const api = signApi();
+      const style = api.normalizeStyle ? api.normalizeStyle(sign) : ensureSignStyle(sign);
+      const defs = api.getLayoutDefaults ? api.getLayoutDefaults(sign) : {};
+      const el = (style.elements && style.elements[elKey]) || {};
+      const d = defs[elKey] || {};
+
+      if (elKey === "rows") {
+        const sub = state.signs.selectedSubpart || "after";
+        if (sub === "label") {
+          return {
+            size: Number(el.labelSize) || Number(el.size) || d.labelSize || 14.5,
+            bold: typeof el.labelBold === "boolean" ? el.labelBold : Boolean(d.labelBold),
+            isImage: false,
+            min: 6, max: 48, step: 1,
+            label: "Texto producto (pt)",
+          };
+        }
+        if (sub === "before") {
+          return {
+            size: Number(el.beforeSize) || Number(el.size) || d.beforeSize || 14.5,
+            bold: typeof el.beforeBold === "boolean" ? el.beforeBold : Boolean(d.beforeBold),
+            isImage: false,
+            min: 6, max: 48, step: 1,
+            label: "Precio ANTES (pt)",
+          };
+        }
+        return {
+          size: Number(el.afterSize) || Number(el.size) || d.afterSize || 15.5,
+          bold: typeof el.afterBold === "boolean" ? el.afterBold : Boolean(d.afterBold),
+          isImage: false,
+          min: 6, max: 56, step: 1,
+          label: "Precio AHORA (pt)",
+        };
+      }
+
+      if (elKey === "packBody") {
+        const sub = state.signs.packSubpart || "price";
+        if (sub === "title") {
+          return {
+            size: Number(el.titleSize) || d.titleSize || 18,
+            bold: typeof el.titleBold === "boolean" ? el.titleBold : Boolean(d.titleBold),
+            isImage: false,
+            min: 8, max: 44, step: 1,
+            label: "Título pack (pt)",
+          };
+        }
+        if (sub === "qty") {
+          return {
+            size: Number(el.size) || d.size || 20,
+            bold: typeof el.qtyBold === "boolean" ? el.qtyBold : Boolean(d.qtyBold),
+            isImage: false,
+            min: 8, max: 48, step: 1,
+            label: "Cantidad 2× (pt)",
+          };
+        }
+        return {
+          size: Number(el.size) || d.size || 20,
+          bold: typeof el.priceBold === "boolean" ? el.priceBold : Boolean(d.priceBold),
+          isImage: false,
+          min: 8, max: 48, step: 1,
+          label: "Precio pack (pt)",
+        };
+      }
+
+      const isImage = Boolean(d.isImage);
+      return {
+        size: Number(el.size) || d.size || (isImage ? 168 : 16),
+        bold: typeof el.bold === "boolean" ? el.bold : Boolean(d.bold),
+        isImage,
+        min: isImage ? 60 : 6,
+        max: isImage ? 540 : 180,
+        step: isImage ? 8 : 1,
+        label: isImage ? "Ancho (pt)" : "Tamaño (pt)",
+      };
+    }
+
+    function applyElementSize(sign, elKey, newVal) {
+      const el = ensureElStyle(sign, elKey);
+      const metrics = getActiveElementMetrics(sign, elKey);
+      const clamped = Math.max(metrics.min, Math.min(metrics.max, Math.round(Number(newVal) || metrics.size)));
+      if (elKey === "rows") {
+        const sub = state.signs.selectedSubpart || "after";
+        if (sub === "label") el.labelSize = clamped;
+        else if (sub === "before") el.beforeSize = clamped;
+        else el.afterSize = clamped;
+      } else if (elKey === "packBody") {
+        const sub = state.signs.packSubpart || "price";
+        if (sub === "title") el.titleSize = clamped;
+        else el.size = clamped;
+      } else {
+        el.size = clamped;
+      }
+      return clamped;
+    }
+
+    function applyElementBold(sign, elKey, nextBold) {
+      const el = ensureElStyle(sign, elKey);
+      if (elKey === "rows") {
+        const sub = state.signs.selectedSubpart || "after";
+        if (sub === "label") el.labelBold = nextBold;
+        else if (sub === "before") el.beforeBold = nextBold;
+        else el.afterBold = nextBold;
+      } else if (elKey === "packBody") {
+        const sub = state.signs.packSubpart || "price";
+        if (sub === "title") el.titleBold = nextBold;
+        else if (sub === "qty") el.qtyBold = nextBold;
+        else el.priceBold = nextBold;
+      } else {
+        el.bold = nextBold;
+      }
+    }
+
+    function setVisualEditMode(on) {
+      state.signs.visualEditMode = Boolean(on);
+      if (els.signsVisualEditBtn) {
+        els.signsVisualEditBtn.classList.toggle("is-active", state.signs.visualEditMode);
+        els.signsVisualEditBtn.setAttribute("aria-pressed", state.signs.visualEditMode ? "true" : "false");
+      }
+      if (els.signsDesignToolbar) {
+        els.signsDesignToolbar.hidden = !state.signs.visualEditMode;
+      }
+      if (state.signs.visualEditMode && window.innerWidth <= 767) {
+        setSignsMobilePane("preview");
+      }
+      renderSignPreview();
+    }
+
+    function renderDesignToolbar() {
+      const on = Boolean(state.signs.visualEditMode);
+      if (els.signsVisualEditBtn) {
+        els.signsVisualEditBtn.classList.toggle("is-active", on);
+        els.signsVisualEditBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      if (els.signsDesignToolbar) els.signsDesignToolbar.hidden = !on;
+      if (!on) return;
+
+      const sign = getActiveSign();
+      if (!sign) return;
+      const style = ensureSignStyle(sign);
+      const editableEls = getEditableElementsForSign(sign);
+      if (!editableEls.some((x) => x.id === state.signs.selectedEl)) {
+        state.signs.selectedEl = editableEls[0] ? editableEls[0].id : "header";
+      }
+      const elKey = state.signs.selectedEl;
+
+      if (els.signElSelect) {
+        els.signElSelect.innerHTML = editableEls
+          .map((it) => `<option value="${it.id}" ${it.id === elKey ? "selected" : ""}>${escapeHtml(it.label)}</option>`)
+          .join("");
+      }
+
+      if (els.signFontSelect) {
+        els.signFontSelect.value = style.fontFamily || "montserrat";
+      }
+
+      if (els.signElSubparts) {
+        if (elKey === "rows") {
+          els.signElSubparts.hidden = false;
+          const sub = state.signs.selectedSubpart || "after";
+          els.signElSubparts.innerHTML = [
+            { id: "label", lbl: "Producto" },
+            { id: "before", lbl: "Antes" },
+            { id: "after", lbl: "Ahora" },
+          ]
+            .map(
+              (p) => `<button type="button" class="sdt-sub-pill ${sub === p.id ? "is-active" : ""}" data-sub-part="${p.id}">${p.lbl}</button>`
+            )
+            .join("");
+          els.signElSubparts.querySelectorAll("[data-sub-part]").forEach((b) => {
+            b.addEventListener("click", () => {
+              playSound("tap");
+              state.signs.selectedSubpart = b.dataset.subPart;
+              renderDesignToolbar();
+            });
+          });
+        } else if (elKey === "packBody") {
+          els.signElSubparts.hidden = false;
+          const sub = state.signs.packSubpart || "price";
+          els.signElSubparts.innerHTML = [
+            { id: "title", lbl: "Título" },
+            { id: "qty", lbl: "Cant. (2×)" },
+            { id: "price", lbl: "Precio" },
+          ]
+            .map(
+              (p) => `<button type="button" class="sdt-sub-pill ${sub === p.id ? "is-active" : ""}" data-pack-part="${p.id}">${p.lbl}</button>`
+            )
+            .join("");
+          els.signElSubparts.querySelectorAll("[data-pack-part]").forEach((b) => {
+            b.addEventListener("click", () => {
+              playSound("tap");
+              state.signs.packSubpart = b.dataset.packPart;
+              renderDesignToolbar();
+            });
+          });
+        } else {
+          els.signElSubparts.hidden = true;
+          els.signElSubparts.innerHTML = "";
+        }
+      }
+
+      const metrics = getActiveElementMetrics(sign, elKey);
+      if (els.signSizeLabel) els.signSizeLabel.textContent = metrics.label;
+      if (els.signSizeInput) {
+        els.signSizeInput.min = String(metrics.min);
+        els.signSizeInput.max = String(metrics.max);
+        els.signSizeInput.step = String(metrics.step);
+        if (document.activeElement !== els.signSizeInput) {
+          els.signSizeInput.value = String(Math.round(metrics.size));
+        }
+      }
+      if (els.signSizePreset) {
+        const wordSizes = metrics.isImage
+          ? [100, 128, 168, 200, 248, 300, 360, 440, 508]
+          : (signApi().WORD_FONT_SIZES || [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 56, 72, 96, 132]);
+        els.signSizePreset.innerHTML =
+          `<option value="">…</option>` +
+          wordSizes.map((sz) => `<option value="${sz}" ${Math.round(metrics.size) === sz ? "selected" : ""}>${sz}</option>`).join("");
+      }
+      if (els.signBoldBtn) {
+        const hideBold = elKey === "qr" || (elKey === "header" && sign.logo !== "custom_text");
+        els.signBoldBtn.hidden = hideBold;
+        els.signBoldBtn.classList.toggle("is-active", Boolean(metrics.bold));
+        els.signBoldBtn.setAttribute("aria-pressed", metrics.bold ? "true" : "false");
+      }
+
+      if (els.signCurrModeSeg) {
+        els.signCurrModeSeg.querySelectorAll("[data-curr-mode]").forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.currMode === (style.currencyMode || "space"));
+        });
+      }
+      if (els.signCurrScaleInput && document.activeElement !== els.signCurrScaleInput) {
+        els.signCurrScaleInput.value = String(style.currencyScale || 100);
+      }
+      if (els.signCurrBoldBtn) {
+        const cb = style.currencyBold;
+        els.signCurrBoldBtn.classList.toggle("is-active", cb === true);
+        els.signCurrBoldBtn.setAttribute("aria-pressed", cb === true ? "true" : "false");
+        els.signCurrBoldBtn.title =
+          cb === null ? "Signo $: hereda negrita del precio" : cb ? "Signo $: siempre negrita" : "Signo $: normal";
       }
     }
 
@@ -4714,11 +5327,435 @@
             if (!active) return;
             playSound("tap");
             active.logo = btn.dataset.signLogo || "navidad";
+            if (active.logo === "custom_image") {
+              loadCustomSignHeaders();
+              if (!active.customHeaderUrl && state.signs.customHeaders && state.signs.customHeaders[0]) {
+                active.customHeaderUrl = state.signs.customHeaders[0].url;
+              }
+            }
+            if (active.logo === "custom_text") {
+              if (!active.headerLine1) active.headerLine1 = "OFERTA ESPECIAL";
+              if (!active.headerLine2) active.headerLine2 = "CANNON HOME";
+            }
             persistSigns();
             renderSignContentEditor(active);
             renderSignPreview();
           });
         });
+      }
+
+      if (els.signHeaderFileInput) {
+        els.signHeaderFileInput.addEventListener("change", async (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = "";
+          if (!file) return;
+          const active = getActiveSign();
+          if (!active) return;
+          if (file.size > 8 * 1024 * 1024) {
+            showToast("La imagen no debe superar 8 MB");
+            return;
+          }
+          const baseName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || "Logo campaña";
+          try {
+            if (canTalkToBackend()) {
+              const fd = new FormData();
+              fd.append("file", file);
+              fd.append("name", baseName);
+              const res = await fetch("/api/sign-headers", { method: "POST", credentials: "same-origin", body: fd });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const data = await res.json();
+              if (data.header && data.header.url) {
+                state.signs.customHeaders = [data.header].concat(
+                  (state.signs.customHeaders || []).filter((x) => x.id !== data.header.id)
+                );
+                writeJson("cannon-custom-headers", state.signs.customHeaders);
+                active.logo = "custom_image";
+                active.customHeaderUrl = data.header.url;
+                playSound("save");
+                showToast("Encabezado guardado para todo el equipo");
+                persistSigns();
+                renderSignContentEditor(active);
+                renderSignPreview();
+                return;
+              }
+            }
+          } catch {
+            // Fallback to local DataURL
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            const url = String(reader.result || "");
+            if (!url) return;
+            const localHdr = { id: "local_" + Date.now().toString(36), name: baseName, url };
+            state.signs.customHeaders = [localHdr].concat(state.signs.customHeaders || []).slice(0, 8);
+            writeJson("cannon-custom-headers", state.signs.customHeaders);
+            active.logo = "custom_image";
+            active.customHeaderUrl = url;
+            playSound("save");
+            showToast("Encabezado cargado localmente");
+            persistSigns();
+            renderSignContentEditor(active);
+            renderSignPreview();
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      if (els.signHeaderLine1Input) {
+        els.signHeaderLine1Input.addEventListener("input", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          active.headerLine1 = els.signHeaderLine1Input.value;
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signHeaderLine2Input) {
+        els.signHeaderLine2Input.addEventListener("input", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          active.headerLine2 = els.signHeaderLine2Input.value;
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+
+      // Visual Editor Toggle & Word-style Design Toolbar
+      if (els.signsVisualEditBtn) {
+        els.signsVisualEditBtn.addEventListener("click", () => {
+          playSound("tap");
+          setVisualEditMode(!state.signs.visualEditMode);
+        });
+      }
+      if (els.signLaunchVisualEditBtn) {
+        els.signLaunchVisualEditBtn.addEventListener("click", () => {
+          playSound("tap");
+          setVisualEditMode(true);
+          if (els.signsDesignToolbar && window.innerWidth >= 768) {
+            els.signsDesignToolbar.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        });
+      }
+      if (els.signElSelect) {
+        els.signElSelect.addEventListener("change", () => {
+          playSound("tap");
+          state.signs.selectedEl = els.signElSelect.value;
+          renderSignPreview();
+        });
+      }
+      if (els.signFontSelect) {
+        els.signFontSelect.addEventListener("change", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          ensureSignStyle(active).fontFamily = els.signFontSelect.value;
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signSizeMinusBtn) {
+        els.signSizeMinusBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const m = getActiveElementMetrics(active, state.signs.selectedEl);
+          applyElementSize(active, state.signs.selectedEl, m.size - m.step);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signSizePlusBtn) {
+        els.signSizePlusBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const m = getActiveElementMetrics(active, state.signs.selectedEl);
+          applyElementSize(active, state.signs.selectedEl, m.size + m.step);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signSizeInput) {
+        els.signSizeInput.addEventListener("input", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          const v = Number(els.signSizeInput.value);
+          if (!Number.isFinite(v) || v < 6) return;
+          applyElementSize(active, state.signs.selectedEl, v);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signSizePreset) {
+        els.signSizePreset.addEventListener("change", () => {
+          const active = getActiveSign();
+          if (!active || !els.signSizePreset.value) return;
+          playSound("tap");
+          const val = applyElementSize(active, state.signs.selectedEl, Number(els.signSizePreset.value));
+          if (els.signSizeInput) els.signSizeInput.value = String(val);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signBoldBtn) {
+        els.signBoldBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const m = getActiveElementMetrics(active, state.signs.selectedEl);
+          applyElementBold(active, state.signs.selectedEl, !m.bold);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signCurrToggleBtn && els.signCurrencyPanel) {
+        els.signCurrToggleBtn.addEventListener("click", () => {
+          playSound("tap");
+          const nextShow = els.signCurrencyPanel.hidden;
+          els.signCurrencyPanel.hidden = !nextShow;
+          els.signCurrToggleBtn.classList.toggle("is-active", nextShow);
+          els.signCurrToggleBtn.setAttribute("aria-pressed", nextShow ? "true" : "false");
+        });
+      }
+      if (els.signCurrModeSeg) {
+        els.signCurrModeSeg.querySelectorAll("[data-curr-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const active = getActiveSign();
+            if (!active) return;
+            playSound("tap");
+            ensureSignStyle(active).currencyMode = btn.dataset.currMode;
+            persistSigns();
+            renderSignPreview();
+          });
+        });
+      }
+      if (els.signCurrMinusBtn) {
+        els.signCurrMinusBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const st = ensureSignStyle(active);
+          st.currencyScale = Math.max(45, (st.currencyScale || 100) - 5);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signCurrPlusBtn) {
+        els.signCurrPlusBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const st = ensureSignStyle(active);
+          st.currencyScale = Math.min(130, (st.currencyScale || 100) + 5);
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signCurrScaleInput) {
+        els.signCurrScaleInput.addEventListener("input", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          const v = Number(els.signCurrScaleInput.value);
+          if (!Number.isFinite(v)) return;
+          ensureSignStyle(active).currencyScale = Math.max(45, Math.min(130, Math.round(v)));
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signCurrBoldBtn) {
+        els.signCurrBoldBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const st = ensureSignStyle(active);
+          st.currencyBold = st.currencyBold === null ? true : st.currencyBold === true ? false : null;
+          persistSigns();
+          renderSignPreview();
+          showToast(
+            st.currencyBold === null
+              ? "Signo $: sigue la negrita del precio"
+              : st.currencyBold
+              ? "Signo $: siempre negrita"
+              : "Signo $: sin negrita"
+          );
+        });
+      }
+      if (els.signsDesignToolbar) {
+        els.signsDesignToolbar.querySelectorAll("[data-nudge]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const active = getActiveSign();
+            if (!active) return;
+            playSound("tap");
+            const [dx, dy] = btn.dataset.nudge.split(",").map(Number);
+            const elSt = ensureElStyle(active, state.signs.selectedEl);
+            elSt.x = Math.round(((elSt.x || 0) + dx) * 10) / 10;
+            elSt.y = Math.round(((elSt.y || 0) + dy) * 10) / 10;
+            persistSigns();
+            renderSignPreview();
+          });
+        });
+      }
+      if (els.signCenterXBtn) {
+        els.signCenterXBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          ensureElStyle(active, state.signs.selectedEl).x = 0;
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signResetElBtn) {
+        els.signResetElBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("tap");
+          const st = ensureSignStyle(active);
+          delete st.elements[state.signs.selectedEl];
+          persistSigns();
+          renderSignPreview();
+        });
+      }
+      if (els.signResetAllStyleBtn) {
+        els.signResetAllStyleBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active) return;
+          playSound("remove");
+          active.style = { fontFamily: "montserrat", currencyMode: "space", currencyBold: null, currencyScale: 100, elements: {} };
+          persistSigns();
+          renderSignPreview();
+          showToast("Diseño restablecido a Montserrat por defecto");
+        });
+      }
+
+      // Direct Pointer Drag & Corner Resize on Preview Paper
+      if (els.signsPaperStage) {
+        let dragState = null;
+
+        els.signsPaperStage.addEventListener("pointerdown", (e) => {
+          if (!state.signs.visualEditMode) return;
+          const active = getActiveSign();
+          if (!active) return;
+          const resizeHandle = e.target.closest("[data-resize-el]");
+          const targetEl = e.target.closest(".sign-slot.is-active-slot [data-sign-el]");
+          if (!resizeHandle && !targetEl) return;
+
+          const elKey = resizeHandle ? resizeHandle.dataset.resizeEl : targetEl.dataset.signEl;
+          const domTarget = resizeHandle ? resizeHandle.closest("[data-sign-el]") : targetEl;
+          const paperEl = els.signsPaperStage.querySelector(".sign-paper");
+          if (!domTarget || !paperEl) return;
+
+          e.preventDefault();
+          e.stopPropagation();
+
+          const changedSel = state.signs.selectedEl !== elKey;
+          state.signs.selectedEl = elKey;
+          const paperRect = paperEl.getBoundingClientRect();
+          const ptPerPx = 612 / Math.max(100, paperRect.width);
+          const elSt = ensureElStyle(active, elKey);
+          const metrics = getActiveElementMetrics(active, elKey);
+
+          dragState = {
+            mode: resizeHandle ? "resize" : "move",
+            elKey,
+            domTarget,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: Number(elSt.x) || 0,
+            origY: Number(elSt.y) || 0,
+            origSize: metrics.size,
+            isImage: metrics.isImage,
+            ptPerPx,
+            moved: false,
+            pointerId: e.pointerId,
+          };
+
+          if (changedSel) {
+            renderDesignToolbar();
+            els.signsPaperStage.querySelectorAll(".is-el-selected").forEach((n) => n.classList.remove("is-el-selected"));
+            domTarget.classList.add("is-el-selected");
+          }
+
+          try {
+            els.signsPaperStage.setPointerCapture(e.pointerId);
+          } catch {}
+        });
+
+        els.signsPaperStage.addEventListener("pointermove", (e) => {
+          if (!dragState) return;
+          const active = getActiveSign();
+          if (!active) return;
+          const dxPx = e.clientX - dragState.startX;
+          const dyPx = e.clientY - dragState.startY;
+          if (!dragState.moved && Math.hypot(dxPx, dyPx) < 3) return;
+          dragState.moved = true;
+
+          const elSt = ensureElStyle(active, dragState.elKey);
+          const guide = document.getElementById("signSnapGuideX");
+
+          if (dragState.mode === "move") {
+            let nextX = dragState.origX + dxPx * dragState.ptPerPx;
+            const nextY = Math.max(-240, Math.min(240, dragState.origY + dyPx * dragState.ptPerPx));
+            if (Math.abs(nextX) < 5) {
+              nextX = 0;
+              if (guide) guide.hidden = false;
+            } else if (guide) {
+              guide.hidden = true;
+            }
+            nextX = Math.max(-220, Math.min(220, nextX));
+            elSt.x = Math.round(nextX * 10) / 10;
+            elSt.y = Math.round(nextY * 10) / 10;
+            dragState.domTarget.style.transform = `translate(${ptToCqw(elSt.x)}, ${ptToCqw(elSt.y)})`;
+          } else {
+            const deltaPt = (dxPx + dyPx) * 0.5 * dragState.ptPerPx * (dragState.isImage ? 1.4 : 0.45);
+            const applied = applyElementSize(active, dragState.elKey, dragState.origSize + deltaPt);
+            if (els.signSizeInput) els.signSizeInput.value = String(applied);
+            if (dragState.isImage) {
+              const img = dragState.domTarget.querySelector("img");
+              if (img) {
+                img.style.width = ptToCqw(applied);
+                img.style.maxHeight = "none";
+              }
+            } else if (dragState.elKey === "title" || dragState.elKey === "subtitle" || dragState.elKey === "footer") {
+              dragState.domTarget.style.fontSize = ptToCqw(applied);
+            } else if (dragState.elKey === "header") {
+              const l2 = dragState.domTarget.querySelector(".sp-ht-l2");
+              const l1 = dragState.domTarget.querySelector(".sp-ht-l1");
+              if (l2) l2.style.fontSize = ptToCqw(applied);
+              if (l1) l1.style.fontSize = ptToCqw(Math.max(9, applied * 0.78));
+            } else if (dragState.elKey === "hero") {
+              const sc = applied / 132;
+              const dig = dragState.domTarget.querySelector(".sp-pct-digits");
+              const sym = dragState.domTarget.querySelector(".sp-pct-sym");
+              const wrd = dragState.domTarget.querySelector(".sp-pct-word");
+              const hst = dragState.domTarget.querySelector(".sp-pct-hasta");
+              if (dig) dig.style.fontSize = ptToCqw(applied);
+              if (sym) sym.style.fontSize = ptToCqw(Math.max(16, 72 * sc));
+              if (wrd) wrd.style.fontSize = ptToCqw(Math.max(12, 34 * sc));
+              if (hst) hst.style.fontSize = ptToCqw(Math.max(11, 18 * sc));
+            }
+          }
+        });
+
+        const endDrag = () => {
+          if (!dragState) return;
+          const hadMoved = dragState.moved;
+          const guide = document.getElementById("signSnapGuideX");
+          if (guide) guide.hidden = true;
+          try {
+            els.signsPaperStage.releasePointerCapture(dragState.pointerId);
+          } catch {}
+          dragState = null;
+          if (hadMoved) {
+            persistSigns();
+            renderSignPreview();
+          } else {
+            renderSignPreview();
+          }
+        };
+
+        els.signsPaperStage.addEventListener("pointerup", endDrag);
+        els.signsPaperStage.addEventListener("pointercancel", endDrag);
       }
 
       if (els.signMovePrevBtn) {

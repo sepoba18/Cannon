@@ -406,3 +406,44 @@ def test_api_v2_catalog_ofertas_disponibilidad_y_fotos(tmp_path, monkeypatch):
         assert client.delete(f"/api/products/{prod_id}/photo").status_code == 200
         assert prod_id not in client.get("/api/catalog").json()["customPhotos"]
 
+
+def test_sign_headers_crud_y_seguridad(tmp_path, monkeypatch):
+    app = _crear_app_aislada(tmp_path, monkeypatch)
+    uploads_dir = tmp_path / "uploads"
+    monkeypatch.setattr(config, "UPLOADS_DIR", uploads_dir)
+
+    with TestClient(app) as client:
+        assert client.get("/api/sign-headers").status_code == 401
+        assert client.post("/api/login", json={"clave": "clave-user", "alias": "Editor"}).status_code == 200
+
+        # Lista inicial vacía
+        r_list = client.get("/api/sign-headers")
+        assert r_list.status_code == 200
+        assert r_list.json()["headers"] == []
+
+        # Subir encabezado PNG válido
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+        r_up = client.post(
+            "/api/sign-headers",
+            data={"name": "Cyber Cannon 2027"},
+            files={"file": ("cyber.png", png_bytes, "image/png")},
+        )
+        assert r_up.status_code == 200
+        hdr = r_up.json()["header"]
+        assert hdr["name"] == "Cyber Cannon 2027"
+        assert hdr["url"].startswith("/uploads/headers/")
+        assert client.get(hdr["url"]).status_code == 200
+
+        # Aparece en el listado
+        headers = client.get("/api/sign-headers").json()["headers"]
+        assert len(headers) == 1
+        assert headers[0]["id"] == hdr["id"]
+
+        # Validación path traversal bloqueada
+        assert client.delete("/api/sign-headers/..%2Ftest.db").status_code in (400, 404)
+        assert client.delete("/api/sign-headers/headers_meta.json").status_code == 400
+
+        # Eliminación explícita funciona
+        assert client.delete(f"/api/sign-headers/{hdr['id']}").status_code == 200
+        assert client.get("/api/sign-headers").json()["headers"] == []
+

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import html
 import io
+import json
 import re
 import uuid
 
@@ -499,6 +500,121 @@ def delete_product_photo(product_id, request: Request):
         return {"ok": True}
     finally:
         conn.close()
+
+
+def _headers_dir():
+    carpeta = config.UPLOADS_DIR / "headers"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    return carpeta
+
+
+def _leer_headers_meta(carpeta):
+    meta_file = carpeta / "headers_meta.json"
+    if not meta_file.is_file():
+        return {}
+    try:
+        data = json.loads(meta_file.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _guardar_headers_meta(carpeta, meta):
+    meta_file = carpeta / "headers_meta.json"
+    meta_file.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+@app.get("/api/sign-headers")
+def listar_sign_headers(request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+    finally:
+        conn.close()
+    carpeta = _headers_dir()
+    meta = _leer_headers_meta(carpeta)
+    permitidas = (".jpg", ".jpeg", ".png", ".webp")
+    items = []
+    for p in sorted(carpeta.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        if not p.is_file() or p.suffix.lower() not in permitidas:
+            continue
+        info = meta.get(p.name) or {}
+        items.append({
+            "id": p.name,
+            "name": str(info.get("name") or p.stem),
+            "url": f"/uploads/headers/{p.name}",
+            "createdAt": info.get("createdAt") or "",
+        })
+    return {"headers": items}
+
+
+@app.post("/api/sign-headers")
+async def subir_sign_header(request: Request):
+    conn = db.get_connection()
+    try:
+        sesion = auth.obtener_usuario_actual(request, conn)
+    finally:
+        conn.close()
+    form = await request.form()
+    archivo = form.get("file")
+    if not archivo or not hasattr(archivo, "read"):
+        raise HTTPException(status_code=400, detail="Archivo de imagen requerido.")
+    nombre_orig = str(getattr(archivo, "filename", "") or "").strip()
+    ext = "." + nombre_orig.lower().rsplit(".", 1)[-1] if "." in nombre_orig else ""
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        raise HTTPException(status_code=400, detail="Formato permitido: jpg, png o webp.")
+    contenido = await archivo.read()
+    if not contenido or len(contenido) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Imagen vacía o mayor a 8 MB.")
+
+    nombre_mostrar = str(form.get("name") or "").strip()[:60]
+    if not nombre_mostrar:
+        stem = nombre_orig.rsplit(".", 1)[0] if "." in nombre_orig else nombre_orig
+        nombre_mostrar = (stem.replace("_", " ").replace("-", " ").strip() or "Encabezado campaña")[:60]
+
+    slug = re.sub(r"[^a-z0-9]+", "-", nombre_mostrar.lower()).strip("-")[:32] or "header"
+    file_id = f"{slug}_{uuid.uuid4().hex[:8]}{ext}"
+    carpeta = _headers_dir()
+    (carpeta / file_id).write_bytes(contenido)
+    meta = _leer_headers_meta(carpeta)
+    created_at = db.ahora_iso()
+    meta[file_id] = {
+        "name": nombre_mostrar,
+        "createdAt": created_at,
+        "autor": sesion["alias"],
+    }
+    _guardar_headers_meta(carpeta, meta)
+    return {
+        "ok": True,
+        "header": {
+            "id": file_id,
+            "name": nombre_mostrar,
+            "url": f"/uploads/headers/{file_id}",
+            "createdAt": created_at,
+        },
+    }
+
+
+@app.delete("/api/sign-headers/{header_id}")
+def eliminar_sign_header(header_id, request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+    finally:
+        conn.close()
+    hid = str(header_id or "").strip()
+    if not hid or not re.fullmatch(r"[a-zA-Z0-9._-]+", hid) or hid == "headers_meta.json":
+        raise HTTPException(status_code=400, detail="Identificador inválido.")
+    carpeta = _headers_dir().resolve()
+    target = (carpeta / hid).resolve()
+    if carpeta not in target.parents or not target.is_file():
+        raise HTTPException(status_code=404, detail="Encabezado no encontrado.")
+    target.unlink(missing_ok=True)
+    meta = _leer_headers_meta(carpeta)
+    if hid in meta:
+        meta.pop(hid, None)
+        _guardar_headers_meta(carpeta, meta)
+    return {"ok": True}
 
 
 @app.post("/api/sync/cannon-web")
