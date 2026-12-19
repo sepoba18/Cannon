@@ -91,7 +91,7 @@
   --surface-container: light-dark(#ECE4DA, #26211F);
   --surface-container-high: light-dark(#E3D9CD, #322B28);
   --surface-card: light-dark(#FFFFFF, #221E1C);
-  --photo-stage-bg: light-dark(#FFFFFF, #BFB4A7);
+  --photo-stage-bg: light-dark(#FFFFFF, #FFFFFF);
 
   --on-surface: light-dark(#1E1A18, #F5EFE8);
   --on-surface-variant: light-dark(#524842, #C5B7A8);
@@ -1390,8 +1390,8 @@ img {
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .cart-item-thumb,
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .client-quote-img,
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .gallery-thumb img {
-  mix-blend-mode: multiply;
-  filter: brightness(0.92) contrast(1.04);
+  mix-blend-mode: normal;
+  filter: none;
 }
 
 .card-spec-line {

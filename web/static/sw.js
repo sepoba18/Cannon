@@ -1,16 +1,16 @@
-const CACHE_SHELL = "cannon-shell-v24";
+const CACHE_SHELL = "cannon-shell-v25";
 const CACHE_DATA = "cannon-data-v2";
 
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
-  "/static/styles.css?v=24",
+  "/static/styles.css?v=25",
   "/static/auth-admin.css?v=1",
   "/static/sound.js",
-  "/static/sync-bridge.js?v=24",
+  "/static/sync-bridge.js?v=25",
   "/static/pdf-export.js",
-  "/static/sign-pdf.js?v=24",
-  "/static/app.js?v=24",
+  "/static/sign-pdf.js?v=25",
+  "/static/app.js?v=25",
   "/static/auth-admin.js",
   "/static/vendor/zxing.min.js",
   "/static/icon.svg",
