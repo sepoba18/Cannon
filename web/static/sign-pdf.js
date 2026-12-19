@@ -311,8 +311,8 @@
     const rows = (sign && Array.isArray(sign.rows) ? sign.rows : []);
     const count = Math.max(1, rows.length);
     const listSz = isFull
-      ? count <= 4 ? 19.5 : 16.5
-      : count <= 4 ? 14.5 : count === 5 ? 13 : count === 6 ? 11.5 : 10.5;
+      ? count <= 4 ? 21 : 18
+      : count <= 4 ? 16 : count <= 6 ? 14 : 13;
     const isTextHdr = sign && sign.logo === "custom_text";
 
     const packGroups = buildPackGroups(sign || {}).slice(0, 2);
@@ -343,11 +343,12 @@
         bold: true,
       },
       rows: {
+        size: listSz,
         labelSize: listSz,
         labelBold: false,
         beforeSize: listSz,
         beforeBold: false,
-        afterSize: isFull ? listSz : Math.round((listSz + 1) * 10) / 10,
+        afterSize: listSz,
         afterBold: true,
       },
       priceBefore: {
@@ -772,34 +773,34 @@
     drawSignHeader(h, sign, yBase, 18, 168, 56, style, defs, assets, imageDimsMap, ttfFonts);
 
     const rows = Array.isArray(sign.rows) ? sign.rows.slice(0, 8) : [];
-    const rightBefore = 456;
-    const rightAfter = 564;
+    const rightBefore = 446;
+    const rightAfter = 566;
 
     const eTh = getElStyle(style, "tableHead");
     const thSz = eTh.size || defs.tableHead.size;
     const thBold = eTh.bold !== null ? eTh.bold : true;
-    h.drawTextRight(rightBefore + eTh.x, yBase + 104 + eTh.y, "ANTES", thSz, false, BLACK);
-    h.drawTextRight(rightAfter + eTh.x, yBase + 104 + eTh.y, "AHORA", thSz, thBold, BLACK);
+    h.drawTextRight(rightBefore + eTh.x, yBase + 100 + eTh.y, "ANTES", thSz, false, BLACK);
+    h.drawTextRight(rightAfter + eTh.x, yBase + 100 + eTh.y, "AHORA", thSz, thBold, BLACK);
 
     const eRows = getElStyle(style, "rows");
     const count = Math.max(1, rows.length);
-    const listTop = yBase + 128 + eRows.y;
-    const maxListBottom = yBase + 234 + eRows.y;
-    const availH = Math.max(60, maxListBottom - listTop);
-    const rowGapBase = count <= 4 ? 22 : Math.max(14, Math.min(20, availH / count));
-
-    const lblSz = eRows.labelSize || eRows.size || defs.rows.labelSize;
-    const befSz = eRows.beforeSize || eRows.size || defs.rows.beforeSize;
-    const aftSz = eRows.afterSize || eRows.size || defs.rows.afterSize;
+    const baseRowSz = eRows.size || defs.rows.size;
+    const lblSz = eRows.labelSize || baseRowSz;
+    const befSz = eRows.beforeSize || baseRowSz;
+    const aftSz = eRows.afterSize || baseRowSz;
     const lblBold = eRows.labelBold !== null ? eRows.labelBold : (eRows.bold !== null ? eRows.bold : defs.rows.labelBold);
     const befBold = eRows.beforeBold !== null ? eRows.beforeBold : defs.rows.beforeBold;
     const aftBold = eRows.afterBold !== null ? eRows.afterBold : defs.rows.afterBold;
-    const rowGap = Math.max(rowGapBase, Math.max(lblSz, befSz, aftSz) * 1.24);
+
+    const listTop = yBase + (count >= 7 ? 119 : 124) + eRows.y;
+    const maxFontRow = Math.max(lblSz, befSz, aftSz);
+    const rowGapBase = count <= 4 ? 24 : count <= 6 ? 19.5 : 15.8;
+    const rowGap = Math.max(rowGapBase, maxFontRow * (count >= 7 ? 1.18 : 1.24));
 
     rows.forEach((row, idx) => {
       const ry = listTop + idx * rowGap;
-      const fitted = fitTextForWidth(row.label || "", 310, lblSz, Math.min(8, lblSz), lblBold, fKey, ttfFonts);
-      h.drawTextLeft(46 + eRows.x, ry, fitted.text, fitted.size, lblBold, BLACK);
+      const fitted = fitTextForWidth(row.label || "", 294, lblSz, Math.min(11, lblSz), lblBold, fKey, ttfFonts);
+      h.drawTextLeft(44 + eRows.x, ry, fitted.text, fitted.size, lblBold, BLACK);
       if (row.beforeText) {
         h.drawPrice(rightBefore + eRows.x, ry, row.beforeText, befSz, befBold, "right", style, BLACK);
       }
@@ -814,7 +815,8 @@
       const qrRatio = qrInfo && qrInfo.width > 0 ? qrInfo.height / qrInfo.width : 85.9 / 508;
       const qrW = eQr.size || 508;
       const qrH = qrW * qrRatio;
-      h.drawImage("ImQrBanner", CENTER_X + eQr.x - qrW / 2, yBase + 242 + eQr.y, qrW, qrH);
+      const qrTop = yBase + (count >= 7 ? 246 : 242) + eQr.y;
+      h.drawImage("ImQrBanner", CENTER_X + eQr.x - qrW / 2, qrTop, qrW, qrH);
     }
 
     const eFoot = getElStyle(style, "footer");
@@ -927,7 +929,7 @@
       g.tiers.slice(0, 4).forEach((tier) => {
         const cleanQty = String(tier.qtyLabel || "").replace(/\s+/g, " ").trim();
         h.drawTextLeft(76 + ePack.x, rowY, cleanQty, rowSz, qtyBold, BLACK);
-        h.drawPrice(542 + ePack.x, rowY, tier.priceText, rowSz + 1, priceBold, "right", style, BLACK);
+        h.drawPrice(542 + ePack.x, rowY, tier.priceText, rowSz, priceBold, "right", style, BLACK);
         rowY += tierGap;
       });
       cursorY = rowY;
@@ -1046,35 +1048,36 @@
     }
 
     const rows = Array.isArray(sign.rows) ? sign.rows.slice(0, 6) : [];
-    const rightBefore = 456;
-    const rightAfter = 566;
+    const rightBefore = 440;
+    const rightAfter = 568;
 
     const eTh = getElStyle(style, "tableHead");
     const thSz = eTh.size || defs.tableHead.size;
     const thBold = eTh.bold !== null ? eTh.bold : true;
-    h.drawTextRight(rightBefore + eTh.x, 520 + eTh.y, "ANTES", thSz, false, BLACK);
-    h.drawTextRight(rightAfter + eTh.x, 520 + eTh.y, "AHORA", thSz, thBold, BLACK);
+    h.drawTextRight(rightBefore + eTh.x, 518 + eTh.y, "ANTES", thSz, false, BLACK);
+    h.drawTextRight(rightAfter + eTh.x, 518 + eTh.y, "AHORA", thSz, thBold, BLACK);
 
     const eRows = getElStyle(style, "rows");
     const count = Math.max(1, rows.length);
-    const lblSz = eRows.labelSize || eRows.size || defs.rows.labelSize;
-    const befSz = eRows.beforeSize || eRows.size || defs.rows.beforeSize;
-    const aftSz = eRows.afterSize || eRows.size || defs.rows.afterSize;
+    const baseRowSz = eRows.size || defs.rows.size;
+    const lblSz = eRows.labelSize || baseRowSz;
+    const befSz = eRows.beforeSize || baseRowSz;
+    const aftSz = eRows.afterSize || baseRowSz;
     const lblBold = eRows.labelBold !== null ? eRows.labelBold : (eRows.bold !== null ? eRows.bold : defs.rows.labelBold);
     const befBold = eRows.beforeBold !== null ? eRows.beforeBold : defs.rows.beforeBold;
     const aftBold = eRows.afterBold !== null ? eRows.afterBold : defs.rows.afterBold;
-    const gapBase = count <= 4 ? 29 : Math.max(21, 122 / count);
-    const gap = Math.max(gapBase, Math.max(lblSz, befSz, aftSz) * 1.28);
+    const gapBase = count <= 4 ? 30 : 23;
+    const gap = Math.max(gapBase, Math.max(lblSz, befSz, aftSz) * 1.24);
 
     rows.forEach((row, idx) => {
-      const ry = 552 + eRows.y + idx * gap;
-      const f = fitTextForWidth(row.label || "", 298, lblSz, Math.min(10, lblSz), lblBold, fKey, ttfFonts);
-      h.drawTextLeft(46 + eRows.x, ry, f.text, f.size, lblBold, BLACK);
+      const ry = 548 + eRows.y + idx * gap;
+      const f = fitTextForWidth(row.label || "", 286, lblSz, Math.min(13, lblSz), lblBold, fKey, ttfFonts);
+      h.drawTextLeft(42 + eRows.x, ry, f.text, f.size, lblBold, BLACK);
       if (row.beforeText) h.drawPrice(rightBefore + eRows.x, ry, row.beforeText, befSz, befBold, "right", style, BLACK);
       if (row.afterText) h.drawPrice(rightAfter + eRows.x, ry, row.afterText, aftSz, aftBold, "right", style, BLACK);
     });
 
-    h.drawLine(86, 682, 526, 682, TEAL, 1.0);
+    h.drawLine(86, 684, 526, 684, TEAL, 1.0);
     const eFoot = getElStyle(style, "footer");
     const footSz = eFoot.size || defs.footer.size;
     const footBold = eFoot.bold !== null ? eFoot.bold : defs.footer.bold;

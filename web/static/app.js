@@ -93,7 +93,8 @@
       pickerExpandedProductId: null,
       visualEditMode: false,
       selectedEl: "title",
-      selectedSubpart: "after",
+      selectedSubpart: "all",
+      separateLabelMode: false,
       packSubpart: "price",
       customHeaders: readJson("cannon-custom-headers", []),
       customHeadersLoaded: false,
@@ -4696,7 +4697,7 @@
               ${(g.tiers || [])
                 .slice(0, 4)
                 .map(
-                  (t) => `<div class="sp-pack-tier-row"><span class="sp-pack-qty" style="font-size:${ptToCqw(pRowSz)};font-weight:${pQtyBold ? 700 : 400};">${escapeHtml(t.qtyLabel || "")}</span><span class="sp-pack-price" style="font-size:${ptToCqw(pRowSz + 1)};font-weight:${pPriceBold ? 700 : 400};">${renderPriceHtml(t.priceText || "", style, pPriceBold)}</span></div>`
+                  (t) => `<div class="sp-pack-tier-row"><span class="sp-pack-qty" style="font-size:${ptToCqw(pRowSz)};font-weight:${pQtyBold ? 700 : 400};">${escapeHtml(t.qtyLabel || "")}</span><span class="sp-pack-price" style="font-size:${ptToCqw(pRowSz)};font-weight:${pPriceBold ? 700 : 400};">${renderPriceHtml(t.priceText || "", style, pPriceBold)}</span></div>`
                 )
                 .join("")}
             </div>`
@@ -4719,9 +4720,10 @@
         const thSz = Number(eTh.size) || defs.tableHead.size;
         const thBold = typeof eTh.bold === "boolean" ? eTh.bold : true;
         const eRows = stOf("rows");
-        const lblSz = Number(eRows.labelSize) || Number(eRows.size) || defs.rows.labelSize;
-        const befSz = Number(eRows.beforeSize) || Number(eRows.size) || defs.rows.beforeSize;
-        const aftSz = Number(eRows.afterSize) || Number(eRows.size) || defs.rows.afterSize;
+        const baseRowSz = Number(eRows.size) || defs.rows.size;
+        const lblSz = Number(eRows.labelSize) || baseRowSz;
+        const befSz = Number(eRows.beforeSize) || baseRowSz;
+        const aftSz = Number(eRows.afterSize) || baseRowSz;
         const lblBold = typeof eRows.labelBold === "boolean" ? eRows.labelBold : defs.rows.labelBold;
         const befBold = typeof eRows.beforeBold === "boolean" ? eRows.beforeBold : defs.rows.beforeBold;
         const aftBold = typeof eRows.afterBold === "boolean" ? eRows.afterBold : defs.rows.afterBold;
@@ -4800,9 +4802,10 @@
       const thSz = Number(eTh.size) || defs.tableHead.size;
       const thBold = typeof eTh.bold === "boolean" ? eTh.bold : true;
       const eRows = stOf("rows");
-      const lblSz = Number(eRows.labelSize) || Number(eRows.size) || defs.rows.labelSize;
-      const befSz = Number(eRows.beforeSize) || Number(eRows.size) || defs.rows.beforeSize;
-      const aftSz = Number(eRows.afterSize) || Number(eRows.size) || defs.rows.afterSize;
+      const baseRowSz = Number(eRows.size) || defs.rows.size;
+      const lblSz = Number(eRows.labelSize) || baseRowSz;
+      const befSz = Number(eRows.beforeSize) || baseRowSz;
+      const aftSz = Number(eRows.afterSize) || baseRowSz;
       const lblBold = typeof eRows.labelBold === "boolean" ? eRows.labelBold : defs.rows.labelBold;
       const befBold = typeof eRows.beforeBold === "boolean" ? eRows.beforeBold : defs.rows.beforeBold;
       const aftBold = typeof eRows.afterBold === "boolean" ? eRows.afterBold : defs.rows.afterBold;
@@ -4904,31 +4907,23 @@
       const d = defs[elKey] || {};
 
       if (elKey === "rows") {
-        const sub = state.signs.selectedSubpart || "after";
+        const sub = state.signs.separateLabelMode && state.signs.selectedSubpart === "label" ? "label" : "all";
+        const baseSz = Number(el.size) || d.size || 16;
         if (sub === "label") {
           return {
-            size: Number(el.labelSize) || Number(el.size) || d.labelSize || 14.5,
+            size: Number(el.labelSize) || baseSz,
             bold: typeof el.labelBold === "boolean" ? el.labelBold : Boolean(d.labelBold),
             isImage: false,
-            min: 6, max: 48, step: 1,
-            label: "Texto producto (pt)",
-          };
-        }
-        if (sub === "before") {
-          return {
-            size: Number(el.beforeSize) || Number(el.size) || d.beforeSize || 14.5,
-            bold: typeof el.beforeBold === "boolean" ? el.beforeBold : Boolean(d.beforeBold),
-            isImage: false,
-            min: 6, max: 48, step: 1,
-            label: "Precio ANTES (pt)",
+            min: 9, max: 40, step: 1,
+            label: "Solo nombre (pt)",
           };
         }
         return {
-          size: Number(el.afterSize) || Number(el.size) || d.afterSize || 15.5,
+          size: baseSz,
           bold: typeof el.afterBold === "boolean" ? el.afterBold : Boolean(d.afterBold),
           isImage: false,
-          min: 6, max: 56, step: 1,
-          label: "Precio AHORA (pt)",
+          min: 10, max: 44, step: 1,
+          label: "Toda la fila (pt)",
         };
       }
 
@@ -4978,10 +4973,16 @@
       const metrics = getActiveElementMetrics(sign, elKey);
       const clamped = Math.max(metrics.min, Math.min(metrics.max, Math.round(Number(newVal) || metrics.size)));
       if (elKey === "rows") {
-        const sub = state.signs.selectedSubpart || "after";
-        if (sub === "label") el.labelSize = clamped;
-        else if (sub === "before") el.beforeSize = clamped;
-        else el.afterSize = clamped;
+        if (state.signs.separateLabelMode && state.signs.selectedSubpart === "label") {
+          el.labelSize = clamped;
+        } else {
+          el.size = clamped;
+          delete el.beforeSize;
+          delete el.afterSize;
+          if (!state.signs.separateLabelMode) {
+            delete el.labelSize;
+          }
+        }
       } else if (elKey === "packBody") {
         const sub = state.signs.packSubpart || "price";
         if (sub === "title") el.titleSize = clamped;
@@ -4995,10 +4996,11 @@
     function applyElementBold(sign, elKey, nextBold) {
       const el = ensureElStyle(sign, elKey);
       if (elKey === "rows") {
-        const sub = state.signs.selectedSubpart || "after";
-        if (sub === "label") el.labelBold = nextBold;
-        else if (sub === "before") el.beforeBold = nextBold;
-        else el.afterBold = nextBold;
+        if (state.signs.separateLabelMode && state.signs.selectedSubpart === "label") {
+          el.labelBold = nextBold;
+        } else {
+          el.afterBold = nextBold;
+        }
       } else if (elKey === "packBody") {
         const sub = state.signs.packSubpart || "price";
         if (sub === "title") el.titleBold = nextBold;
@@ -5055,21 +5057,63 @@
       if (els.signElSubparts) {
         if (elKey === "rows") {
           els.signElSubparts.hidden = false;
-          const sub = state.signs.selectedSubpart || "after";
-          els.signElSubparts.innerHTML = [
-            { id: "label", lbl: "Producto" },
-            { id: "before", lbl: "Antes" },
-            { id: "after", lbl: "Ahora" },
-          ]
-            .map(
-              (p) => `<button type="button" class="sdt-sub-pill ${sub === p.id ? "is-active" : ""}" data-sub-part="${p.id}">${p.lbl}</button>`
-            )
-            .join("");
+          const eRows = ensureElStyle(sign, "rows");
+          const defsRows = (signApi().getLayoutDefaults ? signApi().getLayoutDefaults(sign) : {}).rows || {};
+          const hasCustomLbl = eRows.labelSize != null;
+          if (hasCustomLbl && !state.signs.separateLabelMode) {
+            state.signs.separateLabelMode = true;
+          }
+          const sepOn = Boolean(state.signs.separateLabelMode);
+          const sub = sepOn && state.signs.selectedSubpart === "label" ? "label" : "all";
+          const lblBold = typeof eRows.labelBold === "boolean" ? eRows.labelBold : Boolean(defsRows.labelBold);
+          const befBold = typeof eRows.beforeBold === "boolean" ? eRows.beforeBold : Boolean(defsRows.beforeBold);
+          const aftBold = typeof eRows.afterBold === "boolean" ? eRows.afterBold : Boolean(defsRows.afterBold);
+
+          els.signElSubparts.innerHTML =
+            `<button type="button" class="sdt-sub-pill ${sepOn ? "is-active" : ""}" id="signToggleSepLblBtn" title="Mantener precios iguales y ajustar solo el nombre del producto">${sepOn ? "✓ Nombre aparte" : "Nombre aparte"}</button>` +
+            (sepOn
+              ? `<button type="button" class="sdt-sub-pill ${sub === "all" ? "is-active" : ""}" data-sub-part="all">Precios / Fila</button>` +
+                `<button type="button" class="sdt-sub-pill ${sub === "label" ? "is-active" : ""}" data-sub-part="label">Solo nombre</button>`
+              : "") +
+            `<span class="sdt-sub-sep" aria-hidden="true"></span>` +
+            `<button type="button" class="sdt-sub-pill sdt-bold-mini ${lblBold ? "is-active" : ""}" data-col-bold="labelBold" title="Negrita en nombre del producto"><strong>B</strong> Prod.</button>` +
+            `<button type="button" class="sdt-sub-pill sdt-bold-mini ${befBold ? "is-active" : ""}" data-col-bold="beforeBold" title="Negrita en precio ANTES"><strong>B</strong> Antes</button>` +
+            `<button type="button" class="sdt-sub-pill sdt-bold-mini ${aftBold ? "is-active" : ""}" data-col-bold="afterBold" title="Negrita en precio AHORA"><strong>B</strong> Ahora</button>`;
+
+          const sepBtn = document.getElementById("signToggleSepLblBtn");
+          if (sepBtn) {
+            sepBtn.addEventListener("click", () => {
+              playSound("tap");
+              state.signs.separateLabelMode = !state.signs.separateLabelMode;
+              if (!state.signs.separateLabelMode) {
+                state.signs.selectedSubpart = "all";
+                delete eRows.labelSize;
+                persistSigns();
+                renderSignPreview();
+              } else {
+                state.signs.selectedSubpart = "label";
+                renderDesignToolbar();
+              }
+            });
+          }
           els.signElSubparts.querySelectorAll("[data-sub-part]").forEach((b) => {
             b.addEventListener("click", () => {
               playSound("tap");
               state.signs.selectedSubpart = b.dataset.subPart;
               renderDesignToolbar();
+            });
+          });
+          els.signElSubparts.querySelectorAll("[data-col-bold]").forEach((b) => {
+            b.addEventListener("click", () => {
+              playSound("tap");
+              const key = b.dataset.colBold;
+              const cur =
+                typeof eRows[key] === "boolean"
+                  ? eRows[key]
+                  : Boolean(defsRows[key]);
+              eRows[key] = !cur;
+              persistSigns();
+              renderSignPreview();
             });
           });
         } else if (elKey === "packBody") {
@@ -5116,7 +5160,7 @@
           wordSizes.map((sz) => `<option value="${sz}" ${Math.round(metrics.size) === sz ? "selected" : ""}>${sz}</option>`).join("");
       }
       if (els.signBoldBtn) {
-        const hideBold = elKey === "qr" || (elKey === "header" && sign.logo !== "custom_text");
+        const hideBold = elKey === "qr" || elKey === "rows" || (elKey === "header" && sign.logo !== "custom_text");
         els.signBoldBtn.hidden = hideBold;
         els.signBoldBtn.classList.toggle("is-active", Boolean(metrics.bold));
         els.signBoldBtn.setAttribute("aria-pressed", metrics.bold ? "true" : "false");
