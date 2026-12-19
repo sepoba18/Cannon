@@ -447,3 +447,118 @@ def test_sign_headers_crud_y_seguridad(tmp_path, monkeypatch):
         assert client.delete(f"/api/sign-headers/{hdr['id']}").status_code == 200
         assert client.get("/api/sign-headers").json()["headers"] == []
 
+
+def test_sync_web_masivo_preserva_excel_y_maneja_error(tmp_path, monkeypatch):
+    import asyncio
+    from app import cannon_web
+
+    app = _crear_app_aislada(tmp_path, monkeypatch)
+    db.init_db()
+    conn = db.get_connection()
+    try:
+        ts = db.ahora_iso()
+        conn.execute(
+            """
+            INSERT INTO productos (
+                sku, nombre, nombre_normalizado, categoria, plaza_codigo,
+                precio_normal, descuento, origen, estado, revision_estado,
+                image_url, creado_en, actualizado_en
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'excel', 'activo', 'aprobado', '', ?, ?)
+            """,
+            ("SKU-NAV-1", "Quilt Navidad", "quilt navidad", "Quilts", "2.0", 50000, 30, ts, ts),
+        )
+        conn.execute(
+            """
+            INSERT INTO productos (
+                sku, nombre, nombre_normalizado, categoria, plaza_codigo,
+                precio_normal, descuento, origen, estado, revision_estado,
+                image_url, creado_en, actualizado_en
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'excel', 'activo', 'aprobado', '', ?, ?)
+            """,
+            ("ALCNBLA01A57Z", "Almohada Down Alternative 50x70", "almohada down", "Almohadas", "Única", 19990, 0, ts, ts),
+        )
+        conn.commit()
+
+        async def fake_gql_ok(http_client, query, variables=None, timeout=15.0):
+            return {
+                "data": {
+                    "products": {
+                        "items": [
+                            {
+                                "sku": "SKU-NAV-1",
+                                "name": "Quilt Navidad Web",
+                                "url_key": "quilt-navidad",
+                                "stock_status": "IN_STOCK",
+                                "image": {"url": "https://cannonhome.cl/media/quilt.jpg"},
+                                "price_range": {
+                                    "minimum_price": {
+                                        "regular_price": {"value": 59990},
+                                        "final_price": {"value": 44990},
+                                        "discount": {"percent_off": 25},
+                                    }
+                                },
+                            },
+                            {
+                                "sku": "ALCNBLA01A57Z",
+                                "name": "Almohada Down Web",
+                                "url_key": "almohada-down",
+                                "stock_status": "IN_STOCK",
+                                "image": {"url": "https://cannonhome.cl/media/alm.jpg"},
+                                "price_range": {
+                                    "minimum_price": {
+                                        "regular_price": {"value": 24990},
+                                        "final_price": {"value": 24990},
+                                        "discount": {"percent_off": 0},
+                                    }
+                                },
+                            },
+                        ]
+                    }
+                }
+            }
+
+        monkeypatch.setattr(cannon_web, "_ejecutar_graphql", fake_gql_ok)
+        res = asyncio.run(cannon_web.sincronizar_catalogo_web_masivo(conn))
+        assert res["ok"] is True
+        assert res["status"] == "ok"
+        assert res["skus_updated"] == 2
+        assert res["photos_added"] == 1  # solo SKU-NAV-1, protege especial tienda
+
+        # No sobrescribe descuento Excel de Navidad
+        prod = conn.execute("SELECT precio_normal, descuento, image_url FROM productos WHERE sku = 'SKU-NAV-1'").fetchone()
+        assert prod["precio_normal"] == 50000
+        assert prod["descuento"] == 30
+        assert prod["image_url"] == "https://cannonhome.cl/media/quilt.jpg"
+
+        # Sí actualiza precios_web
+        pw = conn.execute("SELECT precio_normal, precio_oferta FROM precios_web WHERE sku = 'SKU-NAV-1'").fetchone()
+        assert pw["precio_normal"] == 59990
+        assert pw["precio_oferta"] == 44990
+
+        # Guarda última fecha y al fallar NO borra precios_web ni web_sync_last_at
+        last_ok_at = db.get_config(conn, "web_sync_last_at")
+        assert last_ok_at
+
+        async def fake_gql_fail(http_client, query, variables=None, timeout=15.0):
+            raise RuntimeError("Timeout cannonhome.cl")
+
+        monkeypatch.setattr(cannon_web, "_ejecutar_graphql", fake_gql_fail)
+        res_err = asyncio.run(cannon_web.sincronizar_catalogo_web_masivo(conn))
+        assert res_err["ok"] is False
+        assert res_err["status"] == "error"
+        assert db.get_config(conn, "web_sync_last_at") == last_ok_at
+        assert conn.execute("SELECT COUNT(*) AS n FROM precios_web").fetchone()["n"] == 2
+    finally:
+        conn.close()
+
+    with TestClient(app) as client:
+        assert client.get("/api/sync/status").status_code == 401
+        assert client.post("/api/login", json={"clave": "clave-user", "alias": "Jefa"}).status_code == 200
+        st = client.get("/api/sync/status")
+        assert st.status_code == 200
+        assert st.json()["lastWebSyncStatus"] == "error"
+        assert st.json()["lastWebSyncCount"] == 2
+        cat = client.get("/api/catalog").json()
+        assert "lastWebSyncAt" in cat
+        assert cat["lastWebSyncStatus"] == "error"
+

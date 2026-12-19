@@ -1,0 +1,15 @@
+[Unit]
+Description=Sincronizacion diaria de precios web Cannon Home
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/cannon
+EnvironmentFile=-/srv/cannon/.env
+ExecStart=/srv/cannon/.venv/bin/python /srv/cannon/scripts/sync_precios_web.py
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=300

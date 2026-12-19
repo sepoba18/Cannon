@@ -617,24 +617,26 @@ def eliminar_sign_header(header_id, request: Request):
     return {"ok": True}
 
 
-@app.post("/api/sync/cannon-web")
+@app.get("/api/sync/status")
 def sync_cannon_web_status(request: Request):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
-        total_web = conn.execute("SELECT COUNT(*) AS n FROM precios_web").fetchone()["n"]
-        max_row = conn.execute("SELECT MAX(revisado_en) AS last_sync FROM precios_web").fetchone()
-        updated_at = (
-            max_row["last_sync"]
-            if max_row and max_row["last_sync"]
-            else db.get_config(conn, "catalogo_actualizado_en", db.ahora_iso())
-        )
-        return {
-            "ok": True,
-            "source": "c.spirifly.app",
-            "updated_at": updated_at,
-            "skus_updated": total_web,
-        }
+        estado = cannon_web.obtener_estado_sync_web(conn)
+        return {"ok": True, **estado}
+    finally:
+        conn.close()
+
+
+@app.post("/api/sync/cannon-web")
+async def sync_cannon_web_run(request: Request):
+    conn = db.get_connection()
+    try:
+        auth.obtener_usuario_actual(request, conn)
+        res = await cannon_web.sincronizar_catalogo_web_masivo(conn)
+        if not res.get("ok"):
+            return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content=res)
+        return res
     finally:
         conn.close()
 

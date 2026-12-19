@@ -1524,6 +1524,103 @@
     };
   }
 
+  async function printSignsPdf(signs, options) {
+    const opts = options || {};
+    const payload = buildPayload(signs);
+    if (!payload.signs.length) {
+      return { ok: false, error: "No hay carteles para imprimir." };
+    }
+    const { bytes, filename, pages } = await generatePdfBytes(
+      payload.signs,
+      opts.overrideAssets,
+      opts.overrideFonts
+    );
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const blobUrl = URL.createObjectURL(blob);
+
+    // Fallback helper for browsers/WebViews that block iframe PDF printing
+    const openFallback = () => {
+      try {
+        const win = window.open(blobUrl, "_blank", "noopener");
+        if (win) return { openedTab: true };
+      } catch {}
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return { savedToDownloads: true };
+    };
+
+    try {
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.style.visibility = "hidden";
+
+      const cleanup = () => {
+        setTimeout(() => {
+          try { iframe.remove(); } catch {}
+          try { URL.revokeObjectURL(blobUrl); } catch {}
+        }, 60000);
+      };
+
+      const printed = await new Promise((resolve) => {
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guardTimer);
+          resolve(val);
+        };
+        const guardTimer = setTimeout(() => done(false), 6000);
+        iframe.onload = () => {
+          setTimeout(() => {
+            try {
+              const win = iframe.contentWindow;
+              if (!win || typeof win.print !== "function") {
+                done(false);
+                return;
+              }
+              win.focus();
+              win.print();
+              done(true);
+            } catch {
+              done(false);
+            }
+          }, 180);
+        };
+        iframe.onerror = () => done(false);
+        iframe.src = blobUrl;
+        document.body.appendChild(iframe);
+      });
+
+      if (!printed) {
+        try { iframe.remove(); } catch {}
+        const fb = openFallback();
+        setTimeout(() => {
+          try { URL.revokeObjectURL(blobUrl); } catch {}
+        }, 60000);
+        return { ok: true, filename, pages, fallback: true, ...fb };
+      }
+
+      cleanup();
+      return { ok: true, filename, pages, printed: true };
+    } catch {
+      const fb = openFallback();
+      setTimeout(() => {
+        try { URL.revokeObjectURL(blobUrl); } catch {}
+      }, 60000);
+      return { ok: true, filename, pages, fallback: true, ...fb };
+    }
+  }
+
   root.CannonSignPdf = {
     PAGE_W,
     PAGE_H,
@@ -1545,6 +1642,7 @@
     measureTextWidth,
     generatePdfBytes,
     exportSignsPdf,
+    printSignsPdf,
     parseJpegDimensions,
   };
 })(typeof window !== "undefined" ? window : globalThis);

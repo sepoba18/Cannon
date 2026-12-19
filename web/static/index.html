@@ -26,7 +26,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=25" />
+    <link rel="stylesheet" href="/static/styles.css?v=26" />
     <link rel="stylesheet" href="/static/auth-admin.css?v=1" />
   </head>
   <body>
@@ -139,13 +139,13 @@
             >
               <div class="pc-sync-row">
                 <span class="status-dot" id="pcSyncDot" aria-hidden="true"></span>
-                <span class="pc-sync-title" id="pcSyncTitle">Servidor al día</span>
+                <span class="pc-sync-title" id="pcSyncTitle">Precios al día</span>
                 <svg class="pc-sync-refresh-icon" id="pcSyncRefreshIcon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                   <path d="M21 12a9 9 0 1 1-2.64-6.36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
                   <path d="M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               </div>
-              <span class="pc-sync-sub" id="pcSyncSub">Última sinc.: cargando...</span>
+              <span class="pc-sync-sub" id="pcSyncSub">Revisando fecha de precios...</span>
             </button>
 
             <button
@@ -439,11 +439,17 @@
               <div class="signs-top-actions">
                 <button type="button" id="signsClearBtn" class="btn-tonal-quiet">Limpiar</button>
                 <button type="button" id="signsMobileAddBtn" class="btn-tonal signs-mobile-add-btn">+ Nuevo</button>
-                <button type="button" id="signsExportPdfBtn" class="btn-primary">
+                <button type="button" id="signsExportPdfBtn" class="btn-tonal-primary">
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                     <path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
-                  <span>Exportar PDF</span>
+                  <span>Descargar PDF</span>
+                </button>
+                <button type="button" id="signsPrintBtn" class="btn-primary">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v6H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Imprimir</span>
                 </button>
               </div>
             </header>
@@ -756,12 +762,20 @@
 
                 <p class="signs-preview-hint">Toca un cartel para editarlo · El borde verde es solo guía (no se imprime)</p>
 
-                <button type="button" id="signsPreviewExportBtn" class="btn-primary signs-preview-mobile-export-btn">
-                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                    <path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                  <span>Exportar PDF</span>
-                </button>
+                <div class="signs-preview-mobile-actions">
+                  <button type="button" id="signsPreviewPrintBtn" class="btn-primary signs-preview-mobile-export-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v6H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Imprimir</span>
+                  </button>
+                  <button type="button" id="signsPreviewExportBtn" class="btn-tonal-primary signs-preview-mobile-export-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Descargar PDF</span>
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -1335,10 +1349,10 @@
           <div class="settings-card" id="syncWebCard">
             <div>
               <strong>Actualizar precios y fotos</strong>
-              <p id="syncStatusText">Sincroniza precios y catálogo oficial de la tienda</p>
+              <p id="syncStatusText">Se revisan solos cada mañana (08:30)</p>
             </div>
             <button type="button" id="syncWebBtn" class="btn-tonal-primary">
-              Actualizar ahora
+              Actualizar precios
             </button>
           </div>
 
@@ -1682,10 +1696,10 @@
 
     <script src="/static/vendor/zxing.min.js" defer></script>
     <script src="/static/sound.js"></script>
-    <script src="/static/sync-bridge.js?v=25"></script>
+    <script src="/static/sync-bridge.js?v=26"></script>
     <script src="/static/pdf-export.js"></script>
-    <script src="/static/sign-pdf.js?v=25"></script>
-    <script src="/static/app.js?v=25"></script>
+    <script src="/static/sign-pdf.js?v=26"></script>
+    <script src="/static/app.js?v=26"></script>
     <script src="/static/auth-admin.js"></script>
   </body>
 </html>

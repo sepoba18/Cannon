@@ -15,6 +15,10 @@
     cart: "cannon-cart",
     printSigns: "cannon-print-signs",
     lastSyncAt: "cannon-last-sync-at",
+    lastWebSyncAt: "cannon-last-web-sync-at",
+    lastWebSyncStatus: "cannon-last-web-sync-status",
+    lastWebSyncError: "cannon-last-web-sync-error",
+    lastWebSyncCount: "cannon-last-web-sync-count",
   };
 
   const GRID_PAGE_SIZE = 36;
@@ -74,6 +78,10 @@
     catalogEtag: null,
     refreshingBackend: false,
     lastSyncAt: localStorage.getItem(STORAGE_KEYS.lastSyncAt) || null,
+    lastWebSyncAt: localStorage.getItem(STORAGE_KEYS.lastWebSyncAt) || null,
+    lastWebSyncStatus: localStorage.getItem(STORAGE_KEYS.lastWebSyncStatus) || "idle",
+    lastWebSyncError: localStorage.getItem(STORAGE_KEYS.lastWebSyncError) || "",
+    lastWebSyncCount: Number(localStorage.getItem(STORAGE_KEYS.lastWebSyncCount) || 0),
     syncing: false,
     theme: localStorage.getItem(STORAGE_KEYS.theme) || "light",
     frame: "full", // 'full' | 'landscape' | 'portrait'
@@ -324,6 +332,7 @@
     signsClearBtn: document.getElementById("signsClearBtn"),
     signsMobileAddBtn: document.getElementById("signsMobileAddBtn"),
     signsExportPdfBtn: document.getElementById("signsExportPdfBtn"),
+    signsPrintBtn: document.getElementById("signsPrintBtn"),
     signsEditorCol: document.querySelector("#signsWorkspace .signs-editor-col"),
     signsEditorScroll: document.getElementById("signsEditorScroll"),
     signsTabStrip: document.getElementById("signsTabStrip"),
@@ -410,6 +419,7 @@
     signsNextPageBtn: document.getElementById("signsNextPageBtn"),
     signsExpandPreviewBtn: document.getElementById("signsExpandPreviewBtn"),
     signsPreviewExportBtn: document.getElementById("signsPreviewExportBtn"),
+    signsPreviewPrintBtn: document.getElementById("signsPreviewPrintBtn"),
     signsPaperStage: document.getElementById("signsPaperStage"),
   };
 
@@ -963,6 +973,39 @@
     return "17 dic 2026";
   }
 
+  function formatPricesUpdatedHuman(isoStr, mode) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return "";
+    const diffMs = Date.now() - d.getTime();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    if (diffMs >= 0 && diffMs < 120000) {
+      return mode === "short" ? "Recién" : "recién";
+    }
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startYesterday = new Date(startToday.getTime() - 86400000);
+    const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    if (startTarget.getTime() === startToday.getTime()) {
+      return mode === "short" ? `hoy ${hh}:${mm}` : `hoy a las ${hh}:${mm}`;
+    }
+    if (startTarget.getTime() === startYesterday.getTime()) {
+      return mode === "short" ? `ayer ${hh}:${mm}` : `ayer a las ${hh}:${mm}`;
+    }
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mo = String(d.getMonth() + 1).padStart(2, "0");
+    return mode === "short" ? `${dd}/${mo} ${hh}:${mm}` : `el ${dd}/${mo} a las ${hh}:${mm}`;
+  }
+
+  function isWebSyncStale(isoStr, statusStr) {
+    if (statusStr === "error") return true;
+    if (!isoStr) return false;
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return false;
+    return Date.now() - d.getTime() > 36 * 3600 * 1000;
+  }
+
   function applyOfflineState() {
     const syncMode = window.CannonSync ? window.CannonSync.getMode() : "local";
     const pendingCount =
@@ -970,7 +1013,10 @@
         ? window.CannonSync.getPendingCount()
         : 0;
     const isSyncing = Boolean(state.refreshingBackend || state.syncing);
-    const syncWhen = formatLastSyncHuman(state.lastSyncAt);
+    const refSyncIso = state.lastWebSyncAt || state.lastSyncAt;
+    const syncWhen = formatPricesUpdatedHuman(refSyncIso, "full");
+    const syncShort = formatPricesUpdatedHuman(refSyncIso, "short");
+    const isSyncWarn = !state.offline && !isSyncing && state.backendOnline && isWebSyncStale(refSyncIso, state.lastWebSyncStatus);
     const baseDate = formatCatalogBaseDate();
     const campaignTag = state.priceSource === "web" ? "Web Cannon" : "Navidad";
     const pendingSuffix = pendingCount
@@ -982,45 +1028,54 @@
     els.statusPillBtn.classList.toggle("is-offline", isOfflineState);
     els.statusPillBtn.classList.toggle("is-local", isLocalMode);
     els.statusPillBtn.classList.toggle("is-syncing", isSyncing);
+    els.statusPillBtn.classList.toggle("is-warning", isSyncWarn);
 
     let shortPillText = `${campaignTag} · ${baseDate}`;
     let pcTitle = `${campaignTag} · En tienda`;
     let pcSub = `${baseDate} · Listo sin internet`;
 
     if (state.offline) {
-      shortPillText = `Sin conexión · ${syncWhen ? `Sinc. ${syncWhen}` : baseDate}${pendingSuffix}`;
-      pcTitle = "Modo sin internet";
-      pcSub = syncWhen ? `Última sinc.: ${syncWhen}${pendingSuffix}` : `Lista ${campaignTag}: ${baseDate}${pendingSuffix}`;
+      shortPillText = `Sin internet · ${syncShort ? `Precios ${syncShort}` : baseDate}${pendingSuffix}`;
+      pcTitle = "Sin conexión a internet";
+      pcSub = syncWhen ? `Precios actualizados ${syncWhen}${pendingSuffix}` : `Lista ${campaignTag}: ${baseDate}${pendingSuffix}`;
     } else if (isSyncing) {
-      shortPillText = "Sincronizando con servidor...";
-      pcTitle = "Sincronizando...";
-      pcSub = "Combinando cambios del equipo";
+      shortPillText = state.syncing ? "Actualizando precios..." : "Revisando cambios...";
+      pcTitle = state.syncing ? "Actualizando precios..." : "Revisando cambios...";
+      pcSub = state.syncing ? "Consultando cannonhome.cl" : "Poniendo al día el equipo";
     } else if (state.backendOnline) {
-      shortPillText = syncWhen ? `${campaignTag} · Sinc. ${syncWhen}${pendingSuffix}` : `Servidor al día · ${campaignTag}${pendingSuffix}`;
-      pcTitle = pendingCount ? `${pendingCount} cambios por subir` : `Servidor al día · ${campaignTag}`;
-      pcSub = syncWhen ? `Última sinc.: ${syncWhen}` : `Conectado 24/7 · ${baseDate}`;
+      if (state.lastWebSyncStatus === "error") {
+        shortPillText = syncShort ? `Precios ${syncShort} · revisar` : `Revisar actualización`;
+        pcTitle = "No se pudo actualizar la web";
+        pcSub = syncWhen ? `Última vez: ${syncWhen}` : "Toca para reintentar";
+      } else {
+        shortPillText = syncShort ? `Precios ${syncShort}${pendingSuffix}` : `${campaignTag} · Al día${pendingSuffix}`;
+        pcTitle = pendingCount ? `${pendingCount} cambios por subir` : `Precios al día · ${campaignTag}`;
+        pcSub = syncWhen ? `Actualizados ${syncWhen}` : `Se revisan solos cada mañana`;
+      }
     } else if (syncMode === "native") {
-      shortPillText = syncWhen ? `${campaignTag} · Sinc. ${syncWhen}` : `${campaignTag} · ${baseDate}`;
+      shortPillText = syncShort ? `Precios ${syncShort}` : `${campaignTag} · ${baseDate}`;
       pcTitle = `${campaignTag} · Listo en tablet`;
-      pcSub = syncWhen ? `Última sinc.: ${syncWhen}` : `${baseDate} · Listo sin internet`;
+      pcSub = syncWhen ? `Actualizados ${syncWhen}` : `${baseDate} · Listo sin internet`;
     } else if (syncMode === "server") {
-      shortPillText = syncWhen ? `${campaignTag} · Sinc. ${syncWhen}${pendingSuffix}` : `${campaignTag} · ${baseDate}${pendingSuffix}`;
+      shortPillText = syncShort ? `Precios ${syncShort}${pendingSuffix}` : `${campaignTag} · ${baseDate}${pendingSuffix}`;
       pcTitle = "Reconectando...";
-      pcSub = syncWhen ? `Última sinc.: ${syncWhen}${pendingSuffix}` : `Lista en equipo · ${baseDate}`;
+      pcSub = syncWhen ? `Actualizados ${syncWhen}${pendingSuffix}` : `Lista en equipo · ${baseDate}`;
     }
 
     els.statusText.textContent = shortPillText;
     if (els.signsSyncChip) {
+      els.signsSyncChip.classList.toggle("is-warning", isSyncWarn);
       els.signsSyncChip.textContent = state.offline
-        ? `Offline · ${syncWhen || baseDate}`
+        ? `Sin internet · ${syncShort || baseDate}`
         : syncWhen
-        ? `Sinc. ${syncWhen}`
+        ? `Precios actualizados ${syncWhen}`
         : `${campaignTag} · ${baseDate}`;
     }
     if (els.desktopSyncCard) {
       els.desktopSyncCard.classList.toggle("is-syncing", isSyncing);
       els.desktopSyncCard.classList.toggle("is-local", isLocalMode);
       els.desktopSyncCard.classList.toggle("is-offline", isOfflineState);
+      els.desktopSyncCard.classList.toggle("is-warning", isSyncWarn);
       if (els.pcSyncTitle) els.pcSyncTitle.textContent = pcTitle;
       if (els.pcSyncSub) els.pcSyncSub.textContent = pcSub;
     }
@@ -1036,26 +1091,31 @@
       const canSync = hasSyncChannel();
       els.syncWebBtn.disabled = state.offline || state.syncing;
       if (state.syncing) {
-        els.syncWebBtn.textContent = "Sincronizando...";
-        els.syncStatusText.textContent = "Consultando cannonhome.cl/graphql...";
+        els.syncWebBtn.textContent = "Actualizando...";
+        els.syncStatusText.textContent = "Revisando precios en cannonhome.cl (tarda ~15 segundos)...";
       } else if (state.offline) {
-        els.syncWebBtn.textContent = "Sincronizar";
+        els.syncWebBtn.textContent = "Actualizar precios";
         els.syncStatusText.textContent = syncWhen
-          ? `Sin conexión · Última sinc.: ${syncWhen}`
-          : `Sin conexión · Lista base: ${campaignTag} ${baseDate}`;
+          ? `Sin internet · Precios actualizados ${syncWhen}`
+          : `Sin internet · Lista base: ${campaignTag} ${baseDate}`;
       } else if (syncMode === "native") {
-        els.syncWebBtn.textContent = "Sincronizar";
+        els.syncWebBtn.textContent = "Actualizar precios";
         els.syncStatusText.textContent = syncWhen
-          ? `Última sinc. directa con cannonhome.cl: ${syncWhen}`
+          ? `Precios actualizados ${syncWhen}`
           : `Lista base ${campaignTag} (${baseDate}) · Listo para actualizar`;
       } else if (!canSync) {
-        els.syncWebBtn.textContent = "Actualizar ahora";
+        els.syncWebBtn.textContent = "Actualizar precios";
         els.syncStatusText.textContent = `Precios de tienda (${campaignTag} · ${baseDate}) · Listo sin internet`;
-      } else {
-        els.syncWebBtn.textContent = "Actualizar ahora";
+      } else if (state.lastWebSyncStatus === "error") {
+        els.syncWebBtn.textContent = "Reintentar";
         els.syncStatusText.textContent = syncWhen
-          ? `Última sinc. con servidor: ${syncWhen}${pendingSuffix}`
-          : `Conectado · Lista vigente ${campaignTag} (${baseDate})${pendingSuffix}`;
+          ? `No se pudo revisar hoy · Última vez: ${syncWhen}`
+          : "No se pudo conectar con cannonhome.cl · Intenta nuevamente";
+      } else {
+        els.syncWebBtn.textContent = "Actualizar precios";
+        els.syncStatusText.textContent = syncWhen
+          ? `Precios actualizados ${syncWhen} · Se revisan solos cada mañana (08:30)${pendingSuffix}`
+          : `Conectado · Se revisan solos cada mañana (08:30)${pendingSuffix}`;
       }
     }
   }
@@ -2944,8 +3004,24 @@
     writeJson(STORAGE_KEYS.outOfStock, state.outOfStock);
 
     state.lastSyncAt = data.lastSyncAt || data.serverTime || new Date().toISOString();
+    if (Object.prototype.hasOwnProperty.call(data, "lastWebSyncAt")) {
+      state.lastWebSyncAt = data.lastWebSyncAt || state.lastSyncAt;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "lastWebSyncStatus")) {
+      state.lastWebSyncStatus = data.lastWebSyncStatus || "idle";
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "lastWebSyncError")) {
+      state.lastWebSyncError = data.lastWebSyncError || "";
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "lastWebSyncCount")) {
+      state.lastWebSyncCount = Number(data.lastWebSyncCount || 0);
+    }
     try {
       localStorage.setItem(STORAGE_KEYS.lastSyncAt, state.lastSyncAt);
+      if (state.lastWebSyncAt) localStorage.setItem(STORAGE_KEYS.lastWebSyncAt, state.lastWebSyncAt);
+      localStorage.setItem(STORAGE_KEYS.lastWebSyncStatus, state.lastWebSyncStatus);
+      localStorage.setItem(STORAGE_KEYS.lastWebSyncError, state.lastWebSyncError);
+      localStorage.setItem(STORAGE_KEYS.lastWebSyncCount, String(state.lastWebSyncCount));
     } catch {}
 
     renderCategoryPills();
@@ -2989,10 +3065,12 @@
       if (!data.notModified) {
         applyCatalogPayload(data);
       } else {
-        state.lastSyncAt = new Date().toISOString();
-        try {
-          localStorage.setItem(STORAGE_KEYS.lastSyncAt, state.lastSyncAt);
-        } catch {}
+        if (!state.lastWebSyncAt && !state.lastSyncAt) {
+          state.lastSyncAt = new Date().toISOString();
+          try {
+            localStorage.setItem(STORAGE_KEYS.lastSyncAt, state.lastSyncAt);
+          } catch {}
+        }
         applyOfflineState();
       }
       return true;
@@ -3014,7 +3092,7 @@
     try {
       const result = await window.CannonSync.syncCannonWeb(CATALOG, (done, total) => {
         if (els.syncStatusText) {
-          els.syncStatusText.textContent = `Sincronizando cannonhome.cl (${done} / ${total})...`;
+          els.syncStatusText.textContent = `Actualizando precios (${done} / ${total})...`;
         }
       });
       if (result.directNative) {
@@ -3023,19 +3101,52 @@
         rebuildCatalogIndex();
         window.CannonSync.saveCatalogCache(CATALOG);
         state.lastSyncAt = result.updated_at || new Date().toISOString();
+        state.lastWebSyncAt = state.lastSyncAt;
+        state.lastWebSyncStatus = "ok";
+        state.lastWebSyncError = "";
+        state.lastWebSyncCount = Number(result.skus_updated || 0);
         try {
           localStorage.setItem(STORAGE_KEYS.lastSyncAt, state.lastSyncAt);
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncAt, state.lastWebSyncAt);
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncStatus, "ok");
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncError, "");
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncCount, String(state.lastWebSyncCount));
         } catch {}
         renderGrid();
         if (els.productDialog.open) hydrateDetailModal();
       } else {
+        if (result.updated_at) {
+          state.lastWebSyncAt = result.updated_at;
+          state.lastSyncAt = result.updated_at;
+        }
+        state.lastWebSyncStatus = result.status || "ok";
+        state.lastWebSyncError = result.error || "";
+        state.lastWebSyncCount = Number(result.skus_updated || 0);
+        try {
+          if (state.lastWebSyncAt) {
+            localStorage.setItem(STORAGE_KEYS.lastWebSyncAt, state.lastWebSyncAt);
+            localStorage.setItem(STORAGE_KEYS.lastSyncAt, state.lastSyncAt);
+          }
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncStatus, state.lastWebSyncStatus);
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncError, state.lastWebSyncError);
+          localStorage.setItem(STORAGE_KEYS.lastWebSyncCount, String(state.lastWebSyncCount));
+        } catch {}
         await bootstrapFromBackend(true);
       }
       playSound("save");
-      showToast(`Web actualizada: ${result.skus_updated || 0} variantes`);
+      if (result.already_running) {
+        showToast("Ya se está actualizando en este momento");
+      } else {
+        const fotosTxt = result.photos_added ? ` · ${result.photos_added} fotos nuevas` : "";
+        showToast(`Precios al día: ${result.skus_updated || 0} productos revisados${fotosTxt}`);
+      }
     } catch {
+      state.lastWebSyncStatus = "error";
+      try {
+        localStorage.setItem(STORAGE_KEYS.lastWebSyncStatus, "error");
+      } catch {}
       playSound("remove");
-      showToast("No se pudo conectar con cannonhome.cl; sigue usando caché local");
+      showToast("No se pudo conectar con cannonhome.cl; siguen los últimos precios guardados");
     } finally {
       state.syncing = false;
       applyOfflineState();
@@ -5342,6 +5453,40 @@
       if (els.signsPreviewExportBtn && els.signsExportPdfBtn) {
         els.signsPreviewExportBtn.addEventListener("click", () => {
           els.signsExportPdfBtn.click();
+        });
+      }
+
+      if (els.signsPreviewPrintBtn && els.signsPrintBtn) {
+        els.signsPreviewPrintBtn.addEventListener("click", () => {
+          els.signsPrintBtn.click();
+        });
+      }
+
+      if (els.signsPrintBtn) {
+        els.signsPrintBtn.addEventListener("click", async () => {
+          if (!window.CannonSignPdf || typeof window.CannonSignPdf.printSignsPdf !== "function") return;
+          els.signsPrintBtn.disabled = true;
+          if (els.signsPreviewPrintBtn) els.signsPreviewPrintBtn.disabled = true;
+          try {
+            const res = await window.CannonSignPdf.printSignsPdf(state.signs.items);
+            if (res && res.ok) {
+              playSound("save");
+              if (res.savedToDownloads) {
+                showToast("PDF descargado para imprimir");
+              } else if (res.openedTab) {
+                showToast("PDF abierto en una pestaña nueva para imprimir");
+              } else {
+                showToast("Abriendo ventana de impresión...");
+              }
+            } else {
+              showToast((res && res.error) || "No se pudo preparar la impresión");
+            }
+          } catch (err) {
+            showToast(String(err && err.message ? err.message : err));
+          } finally {
+            els.signsPrintBtn.disabled = false;
+            if (els.signsPreviewPrintBtn) els.signsPreviewPrintBtn.disabled = false;
+          }
         });
       }
 

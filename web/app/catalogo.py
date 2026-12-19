@@ -548,7 +548,19 @@ def obtener_catalogo_v2(conn):
     campana_nombre = get_config(conn, "campana_nombre", config.CAMPANA_NOMBRE_DEFAULT)
 
     max_web_row = conn.execute("SELECT MAX(revisado_en) AS last_sync FROM precios_web").fetchone()
-    last_sync_at = (max_web_row["last_sync"] if max_web_row and max_web_row["last_sync"] else actualizado_en)
+    web_sync_last_at = get_config(conn, "web_sync_last_at", "") or (
+        max_web_row["last_sync"] if max_web_row and max_web_row["last_sync"] else ""
+    )
+    last_sync_at = web_sync_last_at or actualizado_en
+    try:
+        web_sync_count = int(get_config(conn, "web_sync_last_count", "0") or 0)
+    except ValueError:
+        web_sync_count = 0
+    if web_sync_count == 0:
+        row_wc = conn.execute("SELECT COUNT(*) AS n FROM precios_web").fetchone()
+        web_sync_count = int(row_wc["n"] if row_wc else 0)
+    web_sync_status = get_config(conn, "web_sync_last_status", "idle") or "idle"
+    web_sync_error = get_config(conn, "web_sync_last_error", "") or ""
 
     categories = [
         {"id": cid, "label": label}
@@ -573,6 +585,11 @@ def obtener_catalogo_v2(conn):
         "customPhotos": custom_photos,
         "outOfStock": out_of_stock,
         "lastSyncAt": last_sync_at,
+        "lastWebSyncAt": web_sync_last_at,
+        "lastWebSyncCount": web_sync_count,
+        "lastWebSyncStatus": web_sync_status,
+        "lastWebSyncError": web_sync_error,
+        "lastCatalogUpdatedAt": actualizado_en,
     }
 
 

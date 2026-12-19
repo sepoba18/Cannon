@@ -574,8 +574,16 @@ img {
 }
 
 .store-status-pill.is-local .status-dot,
-.pc-sync-card.is-local .status-dot {
+.pc-sync-card.is-local .status-dot,
+.store-status-pill.is-warning .status-dot,
+.pc-sync-card.is-warning .status-dot {
   background: #c58b2b;
+}
+
+.signs-sync-chip.is-warning {
+  color: light-dark(#8a5a00, #f3c46b);
+  border-color: light-dark(#e3c27d, #705522);
+  background: light-dark(#fff6e5, #2e2412);
 }
 
 .store-status-pill.is-syncing .status-dot,
@@ -6006,6 +6014,10 @@ input[type="search"]::-webkit-search-decoration {
   text-align: center;
 }
 
+.signs-preview-mobile-actions {
+  display: none;
+}
+
 .signs-preview-mobile-export-btn {
   display: none;
 }
@@ -6295,11 +6307,17 @@ input[type="search"]::-webkit-search-decoration {
     overflow: visible;
     padding: 12px 12px 36px;
   }
+  .signs-preview-mobile-actions {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    margin-top: 2px;
+  }
   .signs-preview-mobile-export-btn {
     display: inline-flex;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     justify-content: center;
-    margin-top: 2px;
   }
   .signs-subtitle {
     display: none;

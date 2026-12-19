@@ -1,0 +1,11 @@
+[Unit]
+Description=Ejecutar sincronizacion de precios Cannon Home cada manana antes de abrir
+
+[Timer]
+OnCalendar=*-*-* 08:30:00 America/Santiago
+Persistent=true
+RandomizedDelaySec=120
+Unit=cannon-sync.service
+
+[Install]
+WantedBy=timers.target

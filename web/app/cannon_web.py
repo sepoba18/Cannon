@@ -1,4 +1,6 @@
+import asyncio
 import re
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote_plus
@@ -6,7 +8,7 @@ from urllib.parse import quote_plus
 import httpx
 
 from app.catalogo import normalizar_texto
-from app.db import ahora_iso, get_config
+from app.db import ahora_iso, get_config, set_config
 
 GRAPHQL_ENDPOINT = "https://cannonhome.cl/graphql"
 TIMEOUT_SEG = 8.0
@@ -261,16 +263,19 @@ def parsear_respuesta_graphql(data_json, sku_esperado="", nombre_esperado="", pl
     return [c[1] for c in candidatos[:max_resultados]]
 
 
-async def _ejecutar_graphql(client, query):
+async def _ejecutar_graphql(client, query, variables=None, timeout=TIMEOUT_SEG):
+    payload = {"query": query}
+    if variables is not None:
+        payload["variables"] = variables
     resp = await client.post(
         GRAPHQL_ENDPOINT,
-        json={"query": query},
+        json=payload,
         headers={
             "Content-Type": "application/json; charset=UTF-8",
             "Accept": "application/json",
             "User-Agent": "CannonWebProxy/1.0",
         },
-        timeout=TIMEOUT_SEG,
+        timeout=timeout,
     )
     resp.raise_for_status()
     return resp.json()
@@ -573,3 +578,321 @@ async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False):
         _mem_cache[mem_key] = (time.monotonic(), resultados)
 
     return {"resultados": resultados, "cache": "vivo", "revalidar": False, "catalogo_actualizado": catalogo_actualizado}
+
+
+BATCH_SKU_QUERY = (
+    "query($skus: [String!]) { "
+    "products(filter: { sku: { in: $skus } }, pageSize: 50) { "
+    f"{PRODUCT_FIELDS} "
+    "} }"
+)
+
+_sync_lock = threading.Lock()
+_sync_running = False
+
+
+def _bump_catalogo_etag(conn):
+    try:
+        seq = int(get_config(conn, "catalogo_etag_seq", "0") or 0)
+    except ValueError:
+        seq = 0
+    set_config(conn, "catalogo_etag_seq", str(seq + 1))
+
+
+def obtener_estado_sync_web(conn):
+    """Devuelve metadatos resumidos de la última sincronización real con cannonhome.cl."""
+    last_at = get_config(conn, "web_sync_last_at", "") or ""
+    if not last_at:
+        row = conn.execute("SELECT MAX(revisado_en) AS last_sync FROM precios_web").fetchone()
+        last_at = (row["last_sync"] if row and row["last_sync"] else "") or ""
+    try:
+        count = int(get_config(conn, "web_sync_last_count", "0") or 0)
+    except ValueError:
+        count = 0
+    if count == 0:
+        row_c = conn.execute("SELECT COUNT(*) AS n FROM precios_web").fetchone()
+        count = int(row_c["n"] if row_c else 0)
+    try:
+        photos = int(get_config(conn, "web_sync_last_photos", "0") or 0)
+    except ValueError:
+        photos = 0
+    try:
+        changed = int(get_config(conn, "web_sync_last_changed", "0") or 0)
+    except ValueError:
+        changed = 0
+    return {
+        "lastWebSyncAt": last_at,
+        "lastWebSyncCount": count,
+        "lastWebSyncPhotos": photos,
+        "lastWebSyncChanged": changed,
+        "lastWebSyncStatus": get_config(conn, "web_sync_last_status", "idle") or "idle",
+        "lastWebSyncError": get_config(conn, "web_sync_last_error", "") or "",
+        "lastWebSyncAttemptAt": get_config(conn, "web_sync_last_attempt_at", "") or "",
+        "syncRunning": _sync_running,
+    }
+
+
+def _guardar_lote_precios_web(conn, items, plaza_por_sku, ts):
+    """Persiste un lote de resultados de cannonhome.cl sin sobrescribir descuentos del Excel."""
+    if not items:
+        return 0, 0, 0
+
+    skus_lote = [it["sku"] for it in items if it.get("sku")]
+    previos = {}
+    if skus_lote:
+        placeholders = ",".join("?" for _ in skus_lote)
+        filas = conn.execute(
+            f"SELECT sku, precio_normal, precio_oferta FROM precios_web WHERE sku IN ({placeholders})",
+            skus_lote,
+        ).fetchall()
+        for f in filas:
+            previos[str(f["sku"]).upper()] = (f["precio_normal"], f["precio_oferta"])
+
+    actualizados = 0
+    cambios_precio = 0
+    fotos_nuevas = 0
+
+    for item in items:
+        sku = str(item.get("sku") or "").strip().upper()
+        if not sku:
+            continue
+        prev = previos.get(sku)
+        if prev is not None:
+            if prev[0] != item["precio_normal"] or prev[1] != item["precio_oferta"]:
+                cambios_precio += 1
+                conn.execute(
+                    """
+                    INSERT INTO historial_precios (
+                        sku, precio_normal_anterior, precio_normal_nuevo,
+                        precio_oferta_anterior, precio_oferta_nuevo, detectado_en
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (sku, prev[0], item["precio_normal"], prev[1], item["precio_oferta"], ts),
+                )
+        else:
+            cambios_precio += 1
+
+        conn.execute(
+            """
+            INSERT INTO precios_web (
+                sku, nombre, plaza, precio_normal, precio_oferta,
+                descuento, stock, url, encontrado_por, revisado_en
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(sku) DO UPDATE SET
+                nombre = excluded.nombre,
+                plaza = excluded.plaza,
+                precio_normal = excluded.precio_normal,
+                precio_oferta = excluded.precio_oferta,
+                descuento = excluded.descuento,
+                stock = excluded.stock,
+                url = excluded.url,
+                encontrado_por = excluded.encontrado_por,
+                revisado_en = excluded.revisado_en
+            """,
+            (
+                sku,
+                item["nombre"],
+                plaza_por_sku.get(sku, ""),
+                item["precio_normal"],
+                item["precio_oferta"],
+                item["descuento"],
+                1 if item["stock"] else 0,
+                item["url"],
+                "sku",
+                ts,
+            ),
+        )
+        actualizados += 1
+
+        image_url = str(item.get("image_url") or "").strip()
+        if image_url and sku not in PRECIOS_ESPECIALES_TIENDA:
+            cur = conn.execute(
+                "UPDATE productos SET image_url = ? WHERE UPPER(sku) = ? AND (image_url IS NULL OR image_url = '')",
+                (image_url, sku),
+            )
+            if cur.rowcount and cur.rowcount > 0:
+                fotos_nuevas += cur.rowcount
+
+    conn.commit()
+    return actualizados, cambios_precio, fotos_nuevas
+
+
+async def sincronizar_catalogo_web_masivo(conn, chunk_size=40, concurrency=3, max_skus=None, client=None):
+    """Consulta precios y fotos faltantes en cannonhome.cl por lotes sin pisar descuentos del Excel."""
+    global _sync_running
+    with _sync_lock:
+        if _sync_running:
+            estado = obtener_estado_sync_web(conn)
+            return {
+                "ok": True,
+                "already_running": True,
+                "status": "running",
+                "source": "cannonhome.cl",
+                "updated_at": estado["lastWebSyncAt"],
+                "skus_updated": estado["lastWebSyncCount"],
+                "skus_requested": 0,
+                "photos_added": 0,
+                "prices_changed": 0,
+                "error": "",
+            }
+        _sync_running = True
+
+    intento_ts = ahora_iso()
+    try:
+        filas = conn.execute(
+            """
+            SELECT sku, plaza_codigo, COALESCE(image_url, '') AS image_url
+            FROM productos
+            WHERE estado = 'activo' AND revision_estado != 'rechazado'
+            ORDER BY CASE WHEN COALESCE(image_url, '') = '' THEN 0 ELSE 1 END, sku ASC
+            """
+        ).fetchall()
+
+        vistos = set()
+        skus_ordenados = []
+        plaza_por_sku = {}
+        for f in filas:
+            sku = str(f["sku"] or "").strip().upper()
+            if not sku or sku in vistos:
+                continue
+            vistos.add(sku)
+            skus_ordenados.append(sku)
+            plaza_por_sku[sku] = str(f["plaza_codigo"] or "").strip()
+
+        if max_skus and max_skus > 0:
+            skus_ordenados = skus_ordenados[: int(max_skus)]
+
+        set_config(conn, "web_sync_last_attempt_at", intento_ts)
+        conn.commit()
+
+        if not skus_ordenados:
+            set_config(conn, "web_sync_last_status", "ok")
+            set_config(conn, "web_sync_last_error", "")
+            conn.commit()
+            return {
+                "ok": True,
+                "already_running": False,
+                "status": "ok",
+                "source": "cannonhome.cl",
+                "updated_at": intento_ts,
+                "skus_updated": 0,
+                "skus_requested": 0,
+                "photos_added": 0,
+                "prices_changed": 0,
+                "error": "",
+            }
+
+        step = max(1, min(50, int(chunk_size or 40)))
+        chunks = [skus_ordenados[i : i + step] for i in range(0, len(skus_ordenados), step)]
+        sem = asyncio.Semaphore(max(1, min(6, int(concurrency or 3))))
+
+        async def _fetch_chunk(http_client, chunk):
+            async with sem:
+                ultimo_err = None
+                for intento in range(2):
+                    try:
+                        data = await _ejecutar_graphql(
+                            http_client,
+                            BATCH_SKU_QUERY,
+                            variables={"skus": chunk},
+                            timeout=15.0,
+                        )
+                        raw_items = (((data.get("data") or {}).get("products") or {}).get("items")) or []
+                        parsed_items = []
+                        chunk_set = set(chunk)
+                        for raw_item in raw_items:
+                            if not isinstance(raw_item, dict):
+                                continue
+                            raw_sku = str(raw_item.get("sku") or "").strip().upper()
+                            if not raw_sku or raw_sku not in chunk_set:
+                                continue
+                            res = parsear_respuesta_graphql(
+                                {"data": {"products": {"items": [raw_item]}}},
+                                sku_esperado=raw_sku,
+                                plaza_preferida=plaza_por_sku.get(raw_sku, ""),
+                                max_resultados=1,
+                            )
+                            if res:
+                                parsed_items.append(res[0])
+                        return parsed_items, None
+                    except Exception as exc:
+                        ultimo_err = str(exc)
+                        if intento == 0:
+                            await asyncio.sleep(0.4)
+                return [], ultimo_err
+
+        owns_client = client is None
+        http_client = client or httpx.AsyncClient()
+        try:
+            resultados_lotes = await asyncio.gather(*[_fetch_chunk(http_client, ch) for ch in chunks])
+        finally:
+            if owns_client:
+                await http_client.aclose()
+
+        total_actualizados = 0
+        total_cambios = 0
+        total_fotos = 0
+        lotes_fallidos = 0
+        ultimo_error = ""
+
+        for parsed_items, err in resultados_lotes:
+            if err:
+                lotes_fallidos += 1
+                ultimo_error = err
+            if parsed_items:
+                act, chg, ph = _guardar_lote_precios_web(conn, parsed_items, plaza_por_sku, intento_ts)
+                total_actualizados += act
+                total_cambios += chg
+                total_fotos += ph
+
+        if total_actualizados == 0 and lotes_fallidos > 0:
+            estado_final = "error"
+            msg_error = (ultimo_error or "No se pudo conectar con cannonhome.cl")[:240]
+            set_config(conn, "web_sync_last_status", estado_final)
+            set_config(conn, "web_sync_last_error", msg_error)
+            conn.commit()
+            prev_at = get_config(conn, "web_sync_last_at", "") or ""
+            return {
+                "ok": False,
+                "already_running": False,
+                "status": estado_final,
+                "source": "cannonhome.cl",
+                "updated_at": prev_at,
+                "skus_updated": 0,
+                "skus_requested": len(skus_ordenados),
+                "photos_added": 0,
+                "prices_changed": 0,
+                "failed_batches": lotes_fallidos,
+                "total_batches": len(chunks),
+                "error": msg_error,
+            }
+
+        estado_final = "partial" if lotes_fallidos > 0 else "ok"
+        msg_error = (f"{lotes_fallidos} de {len(chunks)} lotes fallaron" if lotes_fallidos > 0 else "")
+        set_config(conn, "web_sync_last_at", intento_ts)
+        set_config(conn, "web_sync_last_count", str(total_actualizados))
+        set_config(conn, "web_sync_last_photos", str(total_fotos))
+        set_config(conn, "web_sync_last_changed", str(total_cambios))
+        set_config(conn, "web_sync_last_status", estado_final)
+        set_config(conn, "web_sync_last_error", msg_error)
+        if total_cambios > 0 or total_fotos > 0:
+            _bump_catalogo_etag(conn)
+        conn.commit()
+
+        return {
+            "ok": True,
+            "already_running": False,
+            "status": estado_final,
+            "source": "cannonhome.cl",
+            "updated_at": intento_ts,
+            "skus_updated": total_actualizados,
+            "skus_requested": len(skus_ordenados),
+            "photos_added": total_fotos,
+            "prices_changed": total_cambios,
+            "failed_batches": lotes_fallidos,
+            "total_batches": len(chunks),
+            "error": msg_error,
+        }
+    finally:
+        with _sync_lock:
+            _sync_running = False
