@@ -395,6 +395,10 @@
     signHeroBadgeInput: document.getElementById("signHeroBadgeInput"),
     signRowsHeading: document.getElementById("signRowsHeading"),
     signAddRowBtn: document.getElementById("signAddRowBtn"),
+    signBulkPctBar: document.getElementById("signBulkPctBar"),
+    signBulkPctInput: document.getElementById("signBulkPctInput"),
+    signBulkPctApplyBtn: document.getElementById("signBulkPctApplyBtn"),
+    signBulkPctResetBtn: document.getElementById("signBulkPctResetBtn"),
     signRowsList: document.getElementById("signRowsList"),
     signOptionsGroup: document.getElementById("signOptionsGroup"),
     signShowQrLabel: document.getElementById("signShowQrLabel"),
@@ -4329,10 +4333,33 @@
       renderSignRowsEditor(sign);
     }
 
+    function calcCannonDiscountPrice(basePrice, pct) {
+      const p = Number(basePrice) || 0;
+      const d = Math.max(0, Math.min(99, Number(pct) || 0));
+      if (p <= 0 || d <= 0) return Math.max(0, Math.round(p));
+      const raw = p * (1 - d / 100);
+      return Math.max(0, Math.round(raw / 100) * 100 - 10);
+    }
+
+    function syncSignBulkPctBar(sign) {
+      if (!els.signBulkPctBar || !sign) return;
+      const rows = Array.isArray(sign.rows) ? sign.rows : [];
+      const show = sign.template !== "pack" && rows.length > 0;
+      els.signBulkPctBar.hidden = !show;
+      if (els.signBulkPctResetBtn) {
+        const hasSavedOrig = rows.some((r) => r && r._origSaved);
+        els.signBulkPctResetBtn.hidden = !hasSavedOrig;
+      }
+      if (els.signBulkPctInput && document.activeElement !== els.signBulkPctInput && sign._lastBulkPct != null) {
+        els.signBulkPctInput.value = String(sign._lastBulkPct);
+      }
+    }
+
     function renderSignRowsEditor(sign) {
       if (!els.signRowsList || !sign) return;
       const tpl = sign.template || "list";
       els.signRowsList.innerHTML = "";
+      syncSignBulkPctBar(sign);
 
       if (tpl === "highlight" || tpl === "full_single") {
         if (els.signRowsHeading) els.signRowsHeading.textContent = "Precios principales";
@@ -5958,6 +5985,97 @@
           active.footerText = els.signFooterInput.value;
           persistSigns();
           renderSignPreview();
+        });
+      }
+
+      if (els.signBulkPctApplyBtn && els.signBulkPctInput) {
+        const applyBulkPct = () => {
+          const active = getActiveSign();
+          if (!active || active.template === "pack") return;
+          const rows = Array.isArray(active.rows) ? active.rows : [];
+          if (!rows.length) {
+            showToast("Agrega al menos un producto al cartel primero");
+            return;
+          }
+          const rawVal = String(els.signBulkPctInput.value || "").replace(",", ".").trim();
+          const pct = Number(rawVal);
+          if (rawVal === "" || !Number.isFinite(pct) || pct < 0 || pct >= 100) {
+            showToast("Escribe un porcentaje entre 0 y 99");
+            els.signBulkPctInput.focus();
+            return;
+          }
+          const api = signApi();
+          let updated = 0;
+          rows.forEach((row) => {
+            if (!row) return;
+            if (!row._origSaved) {
+              row._origBeforeText = row.beforeText || "";
+              row._origAfterText = row.afterText || "";
+              row._origPctOff = row.pctOff || 0;
+              row._origSaved = true;
+            }
+            const base = parseClpDigits(row.beforeText || row._origBeforeText || row.afterText || row._origAfterText);
+            if (base <= 0) return;
+            if (pct === 0) {
+              row.beforeText = "";
+              row.afterText = api.formatClp(base);
+              row.pctOff = 0;
+            } else {
+              row.beforeText = api.formatClp(base);
+              row.afterText = api.formatClp(calcCannonDiscountPrice(base, pct));
+              row.pctOff = Math.round(pct * 10) / 10;
+            }
+            updated += 1;
+          });
+          if (!updated) {
+            showToast("No hay precios base para calcular el descuento");
+            return;
+          }
+          active._lastBulkPct = pct;
+          if (active.template === "full_pct_table" && !active._heroBadgeManual) {
+            active.heroBadge = pct > 0 ? `${Math.round(pct)}% Dcto` : "";
+          }
+          playSound("save");
+          persistSigns();
+          renderSignsStudio();
+          showToast(
+            pct === 0
+              ? `Precios dejados sin descuento (${updated} ${updated === 1 ? "fila" : "filas"})`
+              : `Aplicado -${pct}% a ${updated} ${updated === 1 ? "medida" : "medidas"}`
+          );
+        };
+        els.signBulkPctApplyBtn.addEventListener("click", applyBulkPct);
+        els.signBulkPctInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            applyBulkPct();
+          }
+        });
+      }
+
+      if (els.signBulkPctResetBtn) {
+        els.signBulkPctResetBtn.addEventListener("click", () => {
+          const active = getActiveSign();
+          if (!active || !Array.isArray(active.rows)) return;
+          active.rows.forEach((row) => {
+            if (!row || !row._origSaved) return;
+            row.beforeText = row._origBeforeText || "";
+            row.afterText = row._origAfterText || "";
+            row.pctOff = row._origPctOff || 0;
+            delete row._origBeforeText;
+            delete row._origAfterText;
+            delete row._origPctOff;
+            delete row._origSaved;
+          });
+          delete active._lastBulkPct;
+          if (els.signBulkPctInput) els.signBulkPctInput.value = "";
+          if (active.template === "full_pct_table" && !active._heroBadgeManual) {
+            active.heroBadge = computeSignHeroBadge(active.rows, "");
+          }
+          playSound("tap");
+          persistSigns();
+          renderSignsStudio();
+          showToast("Precios restaurados al original");
         });
       }
 

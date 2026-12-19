@@ -26,7 +26,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=23" />
+    <link rel="stylesheet" href="/static/styles.css?v=24" />
     <link rel="stylesheet" href="/static/auth-admin.css?v=1" />
   </head>
   <body>
@@ -623,6 +623,17 @@
                       <div class="signs-rows-header">
                         <span class="field-label" id="signRowsHeading">Líneas y precios</span>
                         <button type="button" id="signAddRowBtn" class="btn-tonal-sm">+ Fila manual</button>
+                      </div>
+                      <div id="signBulkPctBar" class="sign-bulk-pct-bar" hidden>
+                        <label for="signBulkPctInput" class="sign-bulk-pct-lbl">% dcto a todas</label>
+                        <div class="sign-bulk-pct-controls">
+                          <div class="sign-bulk-pct-input-wrap">
+                            <input type="number" id="signBulkPctInput" class="sign-bulk-pct-input tabular-nums" min="0" max="99" step="1" placeholder="30" inputmode="numeric" />
+                            <span class="sign-bulk-pct-unit">%</span>
+                          </div>
+                          <button type="button" id="signBulkPctApplyBtn" class="btn-tonal-sm">Aplicar</button>
+                          <button type="button" id="signBulkPctResetBtn" class="btn-quiet-sm" hidden>Original</button>
+                        </div>
                       </div>
                       <div id="signRowsList" class="signs-rows-list"></div>
 
@@ -1671,10 +1682,10 @@
 
     <script src="/static/vendor/zxing.min.js" defer></script>
     <script src="/static/sound.js"></script>
-    <script src="/static/sync-bridge.js?v=23"></script>
+    <script src="/static/sync-bridge.js?v=24"></script>
     <script src="/static/pdf-export.js"></script>
-    <script src="/static/sign-pdf.js?v=23"></script>
-    <script src="/static/app.js?v=23"></script>
+    <script src="/static/sign-pdf.js?v=24"></script>
+    <script src="/static/app.js?v=24"></script>
     <script src="/static/auth-admin.js"></script>
   </body>
 </html>
