@@ -34,9 +34,16 @@ def test_importar_excel_real_y_plazas(tmp_path, monkeypatch):
         data = catalogo.obtener_catalogo(conn)
         assert data["total_skus"] == 3269
         assert len(data["categorias"]) == 10
-        assert catalogo.formatear_plaza("1.5") == "1½ Plaza"
-        assert catalogo.formatear_plaza("2.5") == "King"
-        assert catalogo.formatear_plaza("3.0") == "Super King"
+        assert catalogo.formatear_plaza("1.0") == "1.0"
+        assert catalogo.formatear_plaza("1.5") == "1.5"
+        assert catalogo.formatear_plaza("1½ Plaza") == "1.5"
+        assert catalogo.formatear_plaza("2.0") == "2.0"
+        assert catalogo.formatear_plaza("2.5") == "2.5"
+        assert catalogo.formatear_plaza("King") == "2.5"
+        assert catalogo.formatear_plaza("3.0") == "3.0"
+        assert catalogo.formatear_plaza("Super King") == "3.0"
+        assert catalogo.formatear_plaza("50x70") == "50x70"
+        assert catalogo.formatear_plaza("160x230") == "160x230"
     finally:
         conn.close()
 

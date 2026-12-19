@@ -498,12 +498,12 @@
   function formatShortSize(rawSize) {
     const s = String(rawSize || "").trim();
     if (!s) return "";
-    const low = normalizeText(s);
-    if (low === "1 plaza" || low === "1.0 plazas" || low === "1") return "1 Plaza";
-    if (low === "1,5 plazas" || low === "1.5 plazas" || low === "1.5") return "1.5 Pl";
-    if (low === "2 plazas" || low === "2.0 plazas" || low === "2") return "2 Pl";
-    if (low === "2,5 plazas" || low === "2.5 plazas" || low === "king") return "King";
-    if (low === "3 plazas" || low === "3.0 plazas" || low === "super king" || low === "superking") return "Super King";
+    const low = normalizeText(s).replace(/½/g, ".5").replace(/,/g, ".").replace(/\s+/g, " ").trim();
+    if (low === "1 plaza" || low === "1.0 plaza" || low === "1.0 plazas" || low === "1 plazas" || low === "1" || low === "1.0") return "1.0";
+    if (low === "1.5 plaza" || low === "1.5 plazas" || low === "1.5") return "1.5";
+    if (low === "2 plaza" || low === "2 plazas" || low === "2.0 plaza" || low === "2.0 plazas" || low === "2" || low === "2.0") return "2.0";
+    if (low === "2.5 plaza" || low === "2.5 plazas" || low === "2.5" || low === "king") return "2.5";
+    if (low === "3 plaza" || low === "3 plazas" || low === "3.0 plaza" || low === "3.0 plazas" || low === "3" || low === "3.0" || low === "super king" || low === "superking") return "3.0";
     if (low === "estandar" || low === "unico") return "";
     return s
       .replace(/\s*plazas?\b/gi, "")

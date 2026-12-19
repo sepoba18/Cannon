@@ -1874,13 +1874,13 @@
     };
 
     function normalizeBedSizeKey(rawSize) {
-      const n = normalizeText(rawSize).replace(/,/g, ".").replace(/\s+/g, " ").trim();
+      const n = normalizeText(rawSize).replace(/½/g, ".5").replace(/,/g, ".").replace(/\s+/g, " ").trim();
       if (!n) return "";
-      if (n === "1 plaza" || n === "1") return "1 plaza";
+      if (n === "1 plaza" || n === "1.0 plaza" || n === "1.0 plazas" || n === "1" || n === "1.0") return "1 plaza";
       if (n === "1.5 plazas" || n === "1.5" || n.startsWith("1.5 plaza")) return "1.5 plazas";
-      if (n === "2 plazas" || n === "2.0 plazas" || n === "2") return "2 plazas";
-      if (n === "2.5 plazas" || n === "king") return "king";
-      if (n === "3 plazas" || n === "3.0 plazas" || n === "super king" || n === "superking") return "super king";
+      if (n === "2 plazas" || n === "2.0 plaza" || n === "2.0 plazas" || n === "2" || n === "2.0") return "2 plazas";
+      if (n === "2.5 plaza" || n === "2.5 plazas" || n === "2.5" || n === "king") return "king";
+      if (n === "3 plazas" || n === "3.0 plaza" || n === "3.0 plazas" || n === "3" || n === "3.0" || n === "super king" || n === "superking") return "super king";
       return n;
     }
 

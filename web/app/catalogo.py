@@ -9,14 +9,38 @@ from app import config
 from app.db import ahora_iso, get_config, set_config
 
 PLAZAS_ETIQUETAS = {
-    "1.0": "1 Plaza",
-    "1": "1 Plaza",
-    "1.5": "1½ Plaza",
-    "2.0": "2 Plazas",
-    "2": "2 Plazas",
-    "2.5": "King",
-    "3.0": "Super King",
-    "3": "Super King",
+    "1.0": "1.0",
+    "1": "1.0",
+    "1 plaza": "1.0",
+    "1.0 plaza": "1.0",
+    "1.0 plazas": "1.0",
+    "1.5": "1.5",
+    "1,5": "1.5",
+    "1½": "1.5",
+    "1½ plaza": "1.5",
+    "1½ plazas": "1.5",
+    "1.5 plaza": "1.5",
+    "1.5 plazas": "1.5",
+    "2.0": "2.0",
+    "2": "2.0",
+    "2 plaza": "2.0",
+    "2 plazas": "2.0",
+    "2.0 plaza": "2.0",
+    "2.0 plazas": "2.0",
+    "2.5": "2.5",
+    "2,5": "2.5",
+    "2.5 plaza": "2.5",
+    "2.5 plazas": "2.5",
+    "king": "2.5",
+    "3.0": "3.0",
+    "3": "3.0",
+    "3 plaza": "3.0",
+    "3 plazas": "3.0",
+    "3.0 plaza": "3.0",
+    "3.0 plazas": "3.0",
+    "super king": "3.0",
+    "superking": "3.0",
+    "súper king": "3.0",
     "unica": "Única",
     "única": "Única",
 }
@@ -53,7 +77,7 @@ def formatear_plaza(plaza_codigo):
     raw = str(plaza_codigo or "").strip()
     if not raw:
         return "Única"
-    clave = raw.lower()
+    clave = " ".join(raw.lower().split())
     return PLAZAS_ETIQUETAS.get(clave, raw)
 
 
