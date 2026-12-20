@@ -19,6 +19,7 @@
     lastWebSyncStatus: "cannon-last-web-sync-status",
     lastWebSyncError: "cannon-last-web-sync-error",
     lastWebSyncCount: "cannon-last-web-sync-count",
+    storeStockUpdatedAt: "cannon-store-stock-updated-at",
   };
 
   const GRID_PAGE_SIZE = 36;
@@ -91,6 +92,7 @@
     lastWebSyncStatus: localStorage.getItem(STORAGE_KEYS.lastWebSyncStatus) || "idle",
     lastWebSyncError: localStorage.getItem(STORAGE_KEYS.lastWebSyncError) || "",
     lastWebSyncCount: Number(localStorage.getItem(STORAGE_KEYS.lastWebSyncCount) || 0),
+    storeStockUpdatedAt: localStorage.getItem(STORAGE_KEYS.storeStockUpdatedAt) || "",
     syncing: false,
     theme: localStorage.getItem(STORAGE_KEYS.theme) || "light",
     frame: "full", // 'full' | 'landscape' | 'portrait'
@@ -508,6 +510,18 @@
     return Boolean(state.outOfStock[String(variant.sku).toUpperCase()]);
   }
 
+  function getVariantStoreStock(variant) {
+    if (!variant || variant.storeStock === null || variant.storeStock === undefined) return null;
+    const n = Number(variant.storeStock);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.round(n));
+  }
+
+  function formatShortStockDate(isoStr) {
+    const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}-${m[2]}` : "";
+  }
+
   function getProductAvailability(product) {
     const variants = product.variants || [];
     const total = variants.length;
@@ -759,6 +773,7 @@
     const sizesSet = new Set();
     const seenColors = new Set();
     const colors = [];
+    let totalStoreStock = 0;
 
     for (const v of product.variants) {
       sizesSet.add(v.size);
@@ -772,6 +787,10 @@
       if (pr.activeUnit > maxActivePrice) maxActivePrice = pr.activeUnit;
       const vOut = isVariantOutOfStock(v);
       const bestOut = isVariantOutOfStock(bestVariant);
+      if (!vOut) {
+        const sQty = getVariantStoreStock(v);
+        if (sQty && sQty > 0) totalStoreStock += sQty;
+      }
       if (
         pr.activeUnit > 0 &&
         ((bestOut && !vOut) || (!vOut === !bestOut && pr.activeUnit < bestPricing.activeUnit))
@@ -792,6 +811,9 @@
       specLine = `${threadPart}${sizeText} · Packs ahorro`;
     } else if (colors.length > 1) {
       specLine = `${threadPart}${sizeText} · ${colors.length} colores`;
+    }
+    if (!avail.allOut && totalStoreStock > 0) {
+      specLine = `${specLine} · ~${totalStoreStock} u.`;
     }
 
     let badge = null;
@@ -1708,12 +1730,28 @@
     const hasManyVariants = product.variants.length > 1;
     const meaningfulColor = variant.color && normalizeText(variant.color) !== "unico" ? variant.color : null;
     const variantMeta = [meaningfulColor, variant.size].filter(Boolean).join(" · ");
-    els.detailStockRow.className = `availability-status ${isOut ? "is-empty" : ""}`;
-    els.detailStockText.textContent = hasManyVariants && variantMeta
-      ? `${isOut ? "Agotado" : "Disponible"} · ${variantMeta}`
-      : isOut
-      ? "Agotado en tienda"
-      : "Disponible en tienda";
+    if (isOut) {
+      els.detailStockRow.className = "availability-status is-empty";
+      els.detailStockText.textContent = hasManyVariants && variantMeta
+        ? `Agotado · ${variantMeta}`
+        : "Agotado en tienda";
+    } else {
+      const storeQty = getVariantStoreStock(variant);
+      if (storeQty !== null && storeQty > 0) {
+        const isLow = storeQty <= 2;
+        const dateTag = formatShortStockDate(state.storeStockUpdatedAt);
+        const refPart = `~${storeQty} u. ref.${dateTag ? ` (${dateTag})` : ""}`;
+        els.detailStockRow.className = `availability-status ${isLow ? "is-low" : ""}`;
+        els.detailStockText.textContent = hasManyVariants && variantMeta
+          ? `${isLow ? "Últimas u." : "Disponible"} · ${refPart} · ${variantMeta}`
+          : `${isLow ? "Últimas unidades" : "Disponible"} · ${refPart}`;
+      } else {
+        els.detailStockRow.className = "availability-status";
+        els.detailStockText.textContent = hasManyVariants && variantMeta
+          ? `Disponible · ${variantMeta}`
+          : "Disponible en tienda";
+      }
+    }
     if (els.detailMarkAvailBtn && els.detailMarkOutBtn) {
       els.detailMarkAvailBtn.setAttribute("aria-pressed", String(!isOut));
       els.detailMarkOutBtn.setAttribute("aria-pressed", String(isOut));
@@ -3451,7 +3489,10 @@
     const customPhotosCount = Object.keys(state.customPhotos).length;
     const customOffersCount = countCustomStoreOffers();
     const outCount = Object.keys(state.outOfStock).length;
-    els.settingsLocalStats.textContent = `${prodCount} líneas · ${skuCount} códigos · Cambios propios: ${customPhotosCount} fotos, ${customOffersCount} ofertas, ${outCount} agotadas`;
+    const availCount = Math.max(0, skuCount - outCount);
+    const stockDate = formatShortStockDate(state.storeStockUpdatedAt);
+    const stockDatePart = stockDate ? ` · stock al ${stockDate}` : "";
+    els.settingsLocalStats.textContent = `${prodCount} líneas · ${skuCount} códigos · ${availCount} disp. / ${outCount} agotadas${stockDatePart} · Cambios: ${customPhotosCount} fotos, ${customOffersCount} ofertas`;
   }
 
   /* ========================================================================
@@ -3544,12 +3585,15 @@
     if (Object.prototype.hasOwnProperty.call(data, "lastWebSyncCount")) {
       state.lastWebSyncCount = Number(data.lastWebSyncCount || 0);
     }
+    state.storeStockUpdatedAt =
+      data.storeStockUpdatedAt || (data.meta && data.meta.storeStockUpdatedAt) || "";
     try {
       localStorage.setItem(STORAGE_KEYS.lastSyncAt, state.lastSyncAt);
       if (state.lastWebSyncAt) localStorage.setItem(STORAGE_KEYS.lastWebSyncAt, state.lastWebSyncAt);
       localStorage.setItem(STORAGE_KEYS.lastWebSyncStatus, state.lastWebSyncStatus);
       localStorage.setItem(STORAGE_KEYS.lastWebSyncError, state.lastWebSyncError);
       localStorage.setItem(STORAGE_KEYS.lastWebSyncCount, String(state.lastWebSyncCount));
+      localStorage.setItem(STORAGE_KEYS.storeStockUpdatedAt, state.storeStockUpdatedAt);
     } catch {}
 
     renderCategoryPills();

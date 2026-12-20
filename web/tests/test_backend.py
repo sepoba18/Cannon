@@ -569,3 +569,99 @@ def test_sync_web_masivo_preserva_excel_y_maneja_error(tmp_path, monkeypatch):
         assert "lastWebSyncAt" in cat
         assert cat["lastWebSyncStatus"] == "error"
 
+
+def test_importar_stock_tienda_csv_y_catalogo_v2(tmp_path, monkeypatch):
+    app = _crear_app_aislada(tmp_path, monkeypatch)
+    db.init_db()
+    conn = db.get_connection()
+    try:
+        ts = db.ahora_iso()
+        conn.executemany(
+            """
+            INSERT INTO productos (
+                sku, nombre, nombre_normalizado, categoria, plaza_codigo,
+                precio_normal, descuento, origen, estado, revision_estado,
+                autor, image_url, agotado, creado_en, actualizado_en
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'activo', 'aprobado', NULL, '', 0, ?, ?)
+            """,
+            [
+                ("SKU-DISP-DUP", "Almohada Prueba", "almohada prueba", "Almohadas", "50x70", 19990, 30, "excel", ts, ts),
+                ("SKU-CON-TOUT", "Quilt Transferencia", "quilt transferencia", "Quilts", "2.0", 79990, 20, "excel", ts, ts),
+                ("SKU-AUSENTE", "Sabana Ausente", "sabana ausente", "Sábanas", "2.5", 59990, 10, "excel", ts, ts),
+                ("MAN-12345678", "Producto Manual", "producto manual", "Otros", "Única", 14990, 0, "manual", ts, ts),
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    with TestClient(app) as client:
+        assert client.post("/api/login", json={"clave": "clave-user", "alias": "Vendedora"}).status_code == 200
+        r_before = client.get("/api/catalog")
+        assert r_before.status_code == 200
+        etag_before = r_before.headers.get("etag")
+
+        csv_sample = """""
+tienda,sku,activo,descripcion,stock,transfer_in,transfer_out,precio
+MALL FLORIDA CENTER,SKU-DISP-DUP,SI,Almohada Prueba 50*70,12,0,4,29990
+MALL FLORIDA CENTER,SKU-DISP-DUP,SI,Almohada Prueba 50*70,12,0,28,29990
+MALL FLORIDA CENTER,SKU-CON-TOUT,SI,Quilt Transferencia 2.0,0,0,5,79990
+MALL FLORIDA CENTER,AFECH03GMEEXB,SI,Alfombra EXB 160*230,1,0,0,0
+MALL FLORIDA CENTER,PVSMZZ0102230,SI,Bolsa kraft C/Logo 110gr,252,0,0,120
+MALL FLORIDA CENTER,SKU-NO-EN-BD,SI,Producto Nuevo No Excel,7,0,0,19990
+MALL FLORIDA CENTER,PVCNZZ002STMZ,SI,Bolsa Vacuum Storage CN 90*120,16,0,0,3990
+MALL FLORIDA CENTER,PRECL01FPEA27,SI,Bolso EC Canvas Paradisus,9,0,0,28990
+Total,,,,309,0,37,
+Grand total (sum): ,,,,309,0,37,
+"""
+        conn = db.get_connection()
+        try:
+            res = catalogo.importar_stock_tienda_csv(conn, csv_sample, fecha_reporte="2026-12-20")
+        finally:
+            conn.close()
+
+        assert res["filas_csv"] == 8
+        assert res["ignorados_filtro"] == 2
+        assert res["disponibles_en_bd"] == 1
+        assert res["agotados_en_bd"] == 2
+        assert res["unidades_totales_bd"] == 12
+        skus_no_bd = {x["sku"] for x in res["no_en_bd_con_stock"]}
+        assert skus_no_bd == {"SKU-NO-EN-BD", "PVCNZZ002STMZ", "PRECL01FPEA27"}
+
+        r_after = client.get("/api/catalog", headers={"If-None-Match": etag_before})
+        assert r_after.status_code == 200
+        assert r_after.headers.get("etag") != etag_before
+        body = r_after.json()
+        assert body["storeStockUpdatedAt"] == "2026-12-20"
+        assert body["storeStockSource"] == "Mall Florida Center"
+        assert body["meta"]["storeStockUpdatedAt"] == "2026-12-20"
+
+        variants = {v["sku"]: v for p in body["products"] for v in p["variants"]}
+        # SKU duplicado: NO se suma (12, no 24) y preserva precio/descuento Excel
+        assert variants["SKU-DISP-DUP"]["storeStock"] == 12
+        assert variants["SKU-DISP-DUP"]["stock"] == 12
+        assert variants["SKU-DISP-DUP"]["outOfStock"] is False
+        assert variants["SKU-DISP-DUP"]["pvp"] == 19990
+        assert variants["SKU-DISP-DUP"]["promoPrice"] == 13990
+        # SKU con stock=0 y transfer_out>0 queda agotado
+        assert variants["SKU-CON-TOUT"]["storeStock"] == 0
+        assert variants["SKU-CON-TOUT"]["outOfStock"] is True
+        # SKU ausente en CSV queda agotado
+        assert variants["SKU-AUSENTE"]["storeStock"] == 0
+        assert variants["SKU-AUSENTE"]["outOfStock"] is True
+        # Producto manual queda intacto
+        assert variants["MAN-12345678"]["outOfStock"] is False
+        assert variants["MAN-12345678"]["storeStock"] is None
+
+        # Override manual sigue funcionando en ambos sentidos
+        r_mark_out = client.put("/api/variants/SKU-DISP-DUP/availability", json={"outOfStock": True})
+        assert r_mark_out.status_code == 200
+        cat2 = client.get("/api/catalog").json()
+        assert "SKU-DISP-DUP" in cat2["outOfStock"]
+
+        r_mark_in = client.put("/api/variants/SKU-AUSENTE/availability", json={"outOfStock": False})
+        assert r_mark_in.status_code == 200
+        cat3 = client.get("/api/catalog").json()
+        assert "SKU-AUSENTE" not in cat3["outOfStock"]
+
+

@@ -40,6 +40,7 @@ def init_db(db_path=None):
                 autor TEXT,
                 image_url TEXT NOT NULL DEFAULT '',
                 agotado INTEGER NOT NULL DEFAULT 0,
+                stock_tienda INTEGER,
                 creado_en TEXT NOT NULL,
                 actualizado_en TEXT NOT NULL
             );
@@ -116,6 +117,8 @@ def init_db(db_path=None):
             conn.execute("ALTER TABLE productos ADD COLUMN image_url TEXT NOT NULL DEFAULT ''")
         if "agotado" not in cols:
             conn.execute("ALTER TABLE productos ADD COLUMN agotado INTEGER NOT NULL DEFAULT 0")
+        if "stock_tienda" not in cols:
+            conn.execute("ALTER TABLE productos ADD COLUMN stock_tienda INTEGER")
 
         defaults = {
             "campana_activa": "true" if config.CAMPANA_ACTIVA_DEFAULT else "false",
@@ -125,6 +128,8 @@ def init_db(db_path=None):
             "catalogo_version": "0",
             "catalogo_actualizado_en": "",
             "catalogo_etag_seq": "0",
+            "stock_tienda_actualizado_en": "",
+            "stock_tienda_fuente": "",
         }
         ts = ahora_iso()
         for k, v in defaults.items():

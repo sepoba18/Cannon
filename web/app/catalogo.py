@@ -1,3 +1,5 @@
+import csv
+import io
 import re
 import unicodedata
 import uuid
@@ -479,12 +481,160 @@ def _construir_producto_id(categoria, nombre):
     return f"{_slugify(categoria)}-{_slugify(nombre)}"
 
 
+def _es_articulo_ignorado_stock(sku, descripcion, precio):
+    sku_up = str(sku or "").strip().upper()
+    desc_norm = normalizar_texto(descripcion)
+    if precio is None or precio <= 0:
+        return True
+    if sku_up.endswith("EXB") or " exb " in f" {desc_norm} ":
+        return True
+    if sku_up.startswith(("PVSMZZ", "PRECPB")) or sku_up == "PVCNZZ016A60A":
+        return True
+    if desc_norm.startswith(("bolsa kraft", "bolsa papel", "bolsa showroom", "paper bag")):
+        return True
+    return False
+
+
+def importar_stock_tienda_csv(conn, csv_source, fecha_reporte=None, tienda=None):
+    """Actualiza stock referencial y agotados en tienda sin modificar precios ni descuentos."""
+    if isinstance(csv_source, Path) or (
+        isinstance(csv_source, str) and "\n" not in csv_source and Path(csv_source).is_file()
+    ):
+        raw_text = Path(csv_source).read_text(encoding="utf-8-sig")
+    else:
+        raw_text = str(csv_source or "").lstrip("\ufeff")
+
+    lineas = raw_text.splitlines()
+    idx_header = None
+    for i, linea in enumerate(lineas):
+        limpia = linea.strip().strip('"').strip()
+        if not limpia:
+            continue
+        cols_low = [c.strip().lower() for c in limpia.split(",")]
+        if "sku" in cols_low and "stock" in cols_low:
+            idx_header = i
+            break
+    if idx_header is None:
+        raise ValueError("No se encontró el encabezado con columnas 'sku' y 'stock'.")
+
+    csv_limpio = "\n".join(lineas[idx_header:])
+    reader = csv.DictReader(io.StringIO(csv_limpio))
+
+    filas_csv = 0
+    ignorados_filtro = 0
+    stock_por_sku = {}
+    desc_por_sku = {}
+    tienda_detectada = str(tienda or "").strip()
+
+    for raw_row in reader:
+        row = {str(k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items() if k is not None}
+        tienda_val = row.get("tienda", "")
+        tienda_low = tienda_val.lower()
+        if tienda_low.startswith("total") or tienda_low.startswith("grand total"):
+            continue
+        sku_up = row.get("sku", "").upper()
+        if not sku_up:
+            continue
+        activo_val = row.get("activo", "")
+        if activo_val and activo_val.upper() == "NO":
+            continue
+
+        filas_csv += 1
+        descripcion = row.get("descripcion", "")
+        stock_num = _parsear_numero(row.get("stock"), permitir_miles_punto=False)
+        stock_val = max(0, int(round(stock_num))) if stock_num is not None else 0
+        precio_num = _parsear_numero(row.get("precio"), permitir_miles_punto=True)
+        precio_val = float(precio_num) if precio_num is not None else 0.0
+
+        if _es_articulo_ignorado_stock(sku_up, descripcion, precio_val):
+            ignorados_filtro += 1
+            continue
+
+        if not tienda_detectada and tienda_val:
+            tienda_detectada = tienda_val.title()
+
+        # En el ERP un SKU puede repetirse por múltiples transfer_out: NO sumar stock.
+        if sku_up in stock_por_sku:
+            if stock_val > stock_por_sku[sku_up]:
+                stock_por_sku[sku_up] = stock_val
+        else:
+            stock_por_sku[sku_up] = stock_val
+            desc_por_sku[sku_up] = descripcion
+
+    ts = ahora_iso()
+    fecha_final = str(fecha_reporte or "").strip() or ts
+    tienda_final = tienda_detectada or "Mall Florida Center"
+
+    skus_bd = [
+        r["sku"]
+        for r in conn.execute(
+            """
+            SELECT sku FROM productos
+            WHERE estado = 'activo' AND revision_estado != 'rechazado' AND origen != 'manual'
+            """
+        ).fetchall()
+    ]
+    skus_bd_upper = {s.upper() for s in skus_bd}
+
+    disponibles = []
+    agotados = []
+    unidades_totales_bd = 0
+    for sku in skus_bd:
+        qty = stock_por_sku.get(sku.upper(), 0)
+        if qty > 0:
+            disponibles.append((qty, ts, sku))
+            unidades_totales_bd += qty
+        else:
+            agotados.append((0, ts, sku))
+
+    no_en_bd_con_stock = sorted(
+        [
+            {"sku": sku_up, "stock": qty, "descripcion": desc_por_sku.get(sku_up, "")}
+            for sku_up, qty in stock_por_sku.items()
+            if qty > 0 and sku_up not in skus_bd_upper
+        ],
+        key=lambda x: (-x["stock"], x["sku"]),
+    )
+
+    if disponibles:
+        conn.executemany(
+            "UPDATE productos SET stock_tienda = ?, agotado = 0, actualizado_en = ? WHERE sku = ?",
+            disponibles,
+        )
+    if agotados:
+        conn.executemany(
+            "UPDATE productos SET stock_tienda = ?, agotado = 1, actualizado_en = ? WHERE sku = ?",
+            agotados,
+        )
+
+    set_config(conn, "stock_tienda_actualizado_en", fecha_final)
+    set_config(conn, "stock_tienda_fuente", tienda_final)
+    version_actual = int(get_config(conn, "catalogo_version", "0") or 0) + 1
+    set_config(conn, "catalogo_version", str(version_actual))
+    _bump_etag_seq(conn)
+    conn.commit()
+
+    return {
+        "tienda": tienda_final,
+        "actualizado_en": fecha_final,
+        "filas_csv": filas_csv,
+        "skus_unicos_csv": len(stock_por_sku),
+        "ignorados_filtro": ignorados_filtro,
+        "skus_con_stock_csv": sum(1 for q in stock_por_sku.values() if q > 0),
+        "disponibles_en_bd": len(disponibles),
+        "agotados_en_bd": len(agotados),
+        "unidades_totales_bd": unidades_totales_bd,
+        "no_en_bd_con_stock": no_en_bd_con_stock,
+        "version": version_actual,
+    }
+
+
 def obtener_catalogo_v2(conn):
     """Construye el catálogo enriquecido para la nueva interfaz web."""
     filas = conn.execute(
         """
         SELECT p.sku, p.nombre, p.nombre_normalizado, p.categoria, p.plaza_codigo,
-               p.precio_normal, p.descuento, p.image_url, p.agotado,
+               p.precio_normal, p.descuento, p.image_url, p.agotado, p.stock_tienda,
                pw.precio_oferta AS web_price, pw.stock AS web_stock
         FROM productos p
         LEFT JOIN (
@@ -542,6 +692,9 @@ def obtener_catalogo_v2(conn):
         if agotado and sku_upper:
             out_of_stock[sku_upper] = True
 
+        raw_store_stock = f["stock_tienda"]
+        store_stock = int(raw_store_stock) if raw_store_stock is not None else None
+
         img_url = str(f["image_url"] or "").strip()
         if img_url and not productos_map[prod_id]["image"]:
             productos_map[prod_id]["image"] = img_url
@@ -557,8 +710,10 @@ def obtener_catalogo_v2(conn):
             "color": "Único",
             "hex": "#D8CFC4",
             "size": formatear_plaza(f["plaza_codigo"]),
-            "stock": 0 if agotado else 1,
+            "stock": 0 if agotado else (store_stock if store_stock and store_stock > 0 else 1),
+            "storeStock": store_stock,
             "outOfStock": agotado,
+            "isOutOfStock": agotado,
             "pvp": pvp,
             "promoPrice": promo_price,
             "webPrice": web_price,
@@ -570,6 +725,8 @@ def obtener_catalogo_v2(conn):
     actualizado_en = get_config(conn, "catalogo_actualizado_en", "") or ahora_iso()
     campana_activa = get_config(conn, "campana_activa", "true") == "true"
     campana_nombre = get_config(conn, "campana_nombre", config.CAMPANA_NOMBRE_DEFAULT)
+    stock_tienda_actualizado_en = get_config(conn, "stock_tienda_actualizado_en", "") or ""
+    stock_tienda_fuente = get_config(conn, "stock_tienda_fuente", "") or ""
 
     max_web_row = conn.execute("SELECT MAX(revisado_en) AS last_sync FROM precios_web").fetchone()
     web_sync_last_at = get_config(conn, "web_sync_last_at", "") or (
@@ -602,12 +759,16 @@ def obtener_catalogo_v2(conn):
             "totalFamilies": len(products),
             "totalSkus": len(filas),
             "version": version,
+            "storeStockUpdatedAt": stock_tienda_actualizado_en,
+            "storeStockSource": stock_tienda_fuente,
         },
         "categories": categories,
         "products": products,
         "storeOffers": store_offers,
         "customPhotos": custom_photos,
         "outOfStock": out_of_stock,
+        "storeStockUpdatedAt": stock_tienda_actualizado_en,
+        "storeStockSource": stock_tienda_fuente,
         "lastSyncAt": last_sync_at,
         "lastWebSyncAt": web_sync_last_at,
         "lastWebSyncCount": web_sync_count,
