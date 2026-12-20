@@ -26,7 +26,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=27" />
+    <link rel="stylesheet" href="/static/styles.css?v=29" />
     <link rel="stylesheet" href="/static/auth-admin.css?v=1" />
   </head>
   <body>
@@ -889,6 +889,26 @@
               <div class="pack-tier-grid" id="detailPackGrid"></div>
             </div>
 
+            <!-- Live Web Check Card (cannonhome.cl) -->
+            <section class="web-check-card" id="detailWebCheckCard" aria-label="Consulta en vivo en cannonhome.cl">
+              <div class="web-check-head">
+                <div class="web-check-meta">
+                  <svg class="web-check-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  </svg>
+                  <div class="web-check-copy">
+                    <strong class="web-check-title">Consultar en cannonhome.cl</strong>
+                    <small class="web-check-sub" id="detailWebCheckSub">Precio y disponibilidad web en vivo</small>
+                  </div>
+                </div>
+                <button type="button" id="detailWebCheckBtn" class="btn-tonal-sm web-check-btn">
+                  Consultar web
+                </button>
+              </div>
+              <div id="detailWebCheckResult" class="web-check-result" hidden aria-live="polite"></div>
+            </section>
+
             <!-- Collapsed-by-default Cannon Home Description -->
             <div class="accordion-card">
               <button
@@ -1286,17 +1306,27 @@
         <div class="scanner-body">
           <div class="scanner-viewfinder" id="scannerViewfinder">
             <video id="scannerVideo" class="scanner-video" autoplay playsinline muted></video>
-            <button type="button" id="scannerTorchBtn" class="scanner-flash-btn" aria-pressed="false" hidden>
-              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-              </svg>
-              <span>Linterna</span>
-            </button>
+            <div class="scanner-top-controls">
+              <button type="button" id="scannerZoomBtn" class="scanner-ctrl-btn" aria-pressed="false" hidden>
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
+                  <path d="m20 20-3.8-3.8M11 8.5v5M8.5 11h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                <span id="scannerZoomLabel">Zoom 1×</span>
+              </button>
+              <button type="button" id="scannerTorchBtn" class="scanner-ctrl-btn scanner-flash-btn" aria-pressed="false" hidden>
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                </svg>
+                <span>Linterna</span>
+              </button>
+            </div>
             <div class="scanner-reticle" aria-hidden="true">
               <span class="corner tl"></span>
               <span class="corner tr"></span>
               <span class="corner bl"></span>
               <span class="corner br"></span>
+              <span class="scanner-laser"></span>
             </div>
             <div class="scanner-feedback" id="scannerFeedback">Iniciando cámara...</div>
             <button type="button" id="scannerRetryBtn" class="btn-tonal-outline-sm scanner-retry-btn" hidden>
@@ -1309,6 +1339,12 @@
             <button type="submit" class="btn-primary">Buscar</button>
           </form>
           <div id="scannerManualError" class="scanner-inline-error" role="alert" hidden></div>
+          <div id="scannerWebLookupBox" class="scanner-web-box" hidden>
+            <button type="button" id="scannerWebLookupBtn" class="btn-tonal-sm scanner-web-btn">
+              Consultar en cannonhome.cl
+            </button>
+            <div id="scannerWebLookupResult" class="web-check-result" hidden aria-live="polite"></div>
+          </div>
         </div>
       </div>
     </dialog>
@@ -1694,12 +1730,12 @@
       </div>
     </dialog>
 
-    <script src="/static/vendor/zxing.min.js" defer></script>
+    <script src="/static/vendor/zxing/index.js"></script>
     <script src="/static/sound.js"></script>
-    <script src="/static/sync-bridge.js?v=27"></script>
+    <script src="/static/sync-bridge.js?v=29"></script>
     <script src="/static/pdf-export.js"></script>
-    <script src="/static/sign-pdf.js?v=27"></script>
-    <script src="/static/app.js?v=27"></script>
+    <script src="/static/sign-pdf.js?v=29"></script>
+    <script src="/static/app.js?v=29"></script>
     <script src="/static/auth-admin.js"></script>
   </body>
 </html>

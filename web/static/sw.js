@@ -1,18 +1,19 @@
-const CACHE_SHELL = "cannon-shell-v27";
+const CACHE_SHELL = "cannon-shell-v29";
 const CACHE_DATA = "cannon-data-v2";
 
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
-  "/static/styles.css?v=27",
+  "/static/styles.css?v=29",
   "/static/auth-admin.css?v=1",
   "/static/sound.js",
-  "/static/sync-bridge.js?v=27",
+  "/static/sync-bridge.js?v=29",
   "/static/pdf-export.js",
-  "/static/sign-pdf.js?v=27",
-  "/static/app.js?v=27",
+  "/static/sign-pdf.js?v=29",
+  "/static/app.js?v=29",
   "/static/auth-admin.js",
-  "/static/vendor/zxing.min.js",
+  "/static/vendor/zxing/index.js",
+  "/static/vendor/zxing/zxing_reader.wasm",
   "/static/icon.svg",
   "/static/icon-192.png",
   "/static/icon-512.png"
@@ -62,6 +63,21 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/carteles" ||
     url.pathname.startsWith("/p/")
   ) return;
+
+  if (event.request.mode === "navigate" || url.pathname === "/") {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_SHELL).then((c) => c.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

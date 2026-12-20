@@ -773,6 +773,30 @@
     return { queued: true, updatedAt: ts };
   }
 
+  async function queryCannonWebLive({ sku = "", nombre = "", plaza = "", forzar = true } = {}) {
+    const apiBase = getApiBase();
+    if (apiBase === null) {
+      throw new Error("Sin conexión al servidor.");
+    }
+    const params = new URLSearchParams();
+    if (sku) params.set("sku", String(sku).trim());
+    if (nombre) params.set("nombre", String(nombre).trim());
+    if (plaza) params.set("plaza", String(plaza).trim());
+    params.set("forzar", forzar ? "1" : "0");
+    params.set("solo_consulta", "1");
+
+    const res = await apiFetch(`${apiBase}/api/web?${params.toString()}`);
+    if (!res.ok) {
+      let detail = "";
+      try {
+        const errBody = await res.json();
+        detail = errBody && errBody.detail ? String(errBody.detail) : "";
+      } catch {}
+      throw new Error(detail || `Error HTTP ${res.status} al consultar cannonhome.cl`);
+    }
+    return await res.json();
+  }
+
   window.CannonSync = {
     DEFAULT_SERVER_URL,
     hasNativeBridge,
@@ -790,6 +814,7 @@
     getPendingCount,
     getPendingMutations,
     syncCannonWeb,
+    queryCannonWebLive,
     saveStoreOffer,
     savePhoto,
     saveAvailability,

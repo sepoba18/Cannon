@@ -536,7 +536,7 @@ def sincronizar_precio_en_catalogo(conn, item, sku_consulta="", plaza=""):
     return False
 
 
-async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False):
+async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False, actualizar_catalogo=True):
     """Flujo stale-while-revalidate: caché SQLite + memoria 10 min + consulta en vivo."""
     sku_limpio = str(sku or "").strip().upper()
     ttl_horas = _ttl_horas_efectivo(conn)
@@ -557,7 +557,9 @@ async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False):
                 "encontrado_por": row["encontrado_por"] or "sku",
                 "revisado_en": row["revisado_en"],
             }
-            actualizado = sincronizar_precio_en_catalogo(conn, dato, sku_consulta=sku_limpio, plaza=plaza)
+            actualizado = False
+            if actualizar_catalogo:
+                actualizado = sincronizar_precio_en_catalogo(conn, dato, sku_consulta=sku_limpio, plaza=plaza)
             if _esta_fresco(row["revisado_en"], ttl_horas, campana_fin=campana_fin, campana_activa=campana_activa):
                 return {"resultados": [dato], "cache": "fresco", "revalidar": False, "catalogo_actualizado": actualizado}
             return {"resultados": [dato], "cache": "vencido", "revalidar": True, "catalogo_actualizado": actualizado}
@@ -573,8 +575,18 @@ async def consultar_con_cache(conn, sku="", nombre="", plaza="", forzar=False):
     if resultados:
         for r in resultados:
             guardar_precio_web(conn, r, plaza=plaza)
-            if sincronizar_precio_en_catalogo(conn, r, sku_consulta=sku_limpio, plaza=plaza):
-                catalogo_actualizado = True
+            if actualizar_catalogo:
+                if sincronizar_precio_en_catalogo(conn, r, sku_consulta=sku_limpio, plaza=plaza):
+                    catalogo_actualizado = True
+            else:
+                image_url = str(r.get("image_url") or "").strip()
+                sku_obj = str(sku_limpio or r.get("sku") or "").strip().upper()
+                if image_url and sku_obj and sku_obj not in PRECIOS_ESPECIALES_TIENDA:
+                    conn.execute(
+                        "UPDATE productos SET image_url = ? WHERE UPPER(sku) = ? AND (image_url IS NULL OR image_url = '')",
+                        (image_url, sku_obj),
+                    )
+                    conn.commit()
         _mem_cache[mem_key] = (time.monotonic(), resultados)
 
     return {"resultados": resultados, "cache": "vivo", "revalidar": False, "catalogo_actualizado": catalogo_actualizado}

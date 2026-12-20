@@ -2398,6 +2398,186 @@ dialog.detail-dialog {
 }
 
 /* Collapsed-by-default Description Accordion */
+.web-check-card {
+  border-radius: 18px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-low);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.web-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.web-check-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.web-check-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.web-check-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.web-check-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--on-surface);
+  line-height: 1.25;
+}
+
+.web-check-sub {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+  line-height: 1.3;
+}
+
+.web-check-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.web-check-result {
+  background: var(--surface-card);
+  border-radius: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--on-surface);
+}
+
+.web-check-result[hidden] {
+  display: none;
+}
+
+.web-check-price-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.web-check-price {
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-surface);
+}
+
+.web-check-old {
+  font-size: 12.5px;
+  text-decoration: line-through;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.web-check-pct {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
+.web-check-stock {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.web-check-stock.is-in-stock {
+  background: color-mix(in srgb, #1d7a46 14%, transparent);
+  color: light-dark(#176539, #6ee79c);
+}
+
+.web-check-stock.is-out-stock {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.web-check-diff {
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 9px;
+}
+
+.web-check-diff.is-cheaper-web {
+  background: color-mix(in srgb, #b45309 14%, transparent);
+  color: light-dark(#92400e, #fcd34d);
+}
+
+.web-check-diff.is-cheaper-store {
+  background: color-mix(in srgb, #1d7a46 12%, transparent);
+  color: light-dark(#176539, #6ee79c);
+}
+
+.web-check-diff.is-equal {
+  background: var(--surface-low);
+  color: var(--on-surface-variant);
+}
+
+.web-check-match-meta {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+  line-height: 1.35;
+}
+
+.web-check-link {
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 13px;
+  text-decoration: none;
+  align-self: flex-start;
+}
+
+.web-check-link:hover {
+  text-decoration: underline;
+}
+
+.web-check-error {
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.scanner-web-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scanner-web-box[hidden] {
+  display: none;
+}
+
+.scanner-web-btn {
+  width: 100%;
+  justify-content: center;
+}
+
 .accordion-card {
   border-radius: 18px;
   border: 1px solid var(--outline-variant);
@@ -3338,7 +3518,8 @@ dialog.compact-dialog {
 /* Scanner */
 .scanner-viewfinder {
   position: relative;
-  height: 270px;
+  height: 330px;
+  height: clamp(300px, 44vh, 410px);
   border-radius: 20px;
   background: linear-gradient(145deg, #1E1A18, #2B2421);
   color: #F5EFE8;
@@ -3348,6 +3529,7 @@ dialog.compact-dialog {
   justify-content: center;
   overflow: hidden;
   transition: background-color 220ms ease;
+  touch-action: manipulation;
 }
 
 .scanner-video {
@@ -3372,10 +3554,21 @@ dialog.compact-dialog {
   z-index: 1;
 }
 
-.scanner-flash-btn {
+.scanner-top-controls {
   position: absolute;
   top: 12px;
   right: 12px;
+  left: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.scanner-ctrl-btn,
+.scanner-flash-btn {
+  pointer-events: auto;
   height: 36px;
   padding: 0 12px;
   border-radius: 9999px;
@@ -3390,6 +3583,12 @@ dialog.compact-dialog {
   z-index: 3;
 }
 
+.scanner-ctrl-btn[hidden],
+.scanner-flash-btn[hidden] {
+  display: none;
+}
+
+.scanner-ctrl-btn[aria-pressed="true"],
 .scanner-flash-btn[aria-pressed="true"] {
   background: #E8BA7D;
   color: #1F150B;
@@ -3398,9 +3597,52 @@ dialog.compact-dialog {
 
 .scanner-reticle {
   position: relative;
-  width: 224px;
-  height: 112px;
+  width: min(86%, 300px);
+  height: 124px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(10, 8, 7, 0.38);
   z-index: 2;
+  transition: transform 180ms ease;
+}
+
+.scanner-reticle.is-refocus {
+  transform: scale(0.96);
+}
+
+.scanner-reticle.is-refocus .corner {
+  border-color: #E8BA7D;
+}
+
+.scanner-laser {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #ff4d4f, transparent);
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.75);
+  animation: scannerLaserPulse 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes scannerLaserPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: translateY(-28px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanner-laser {
+    animation: none;
+    opacity: 0.85;
+  }
 }
 
 .scanner-reticle .corner {
@@ -3410,6 +3652,7 @@ dialog.compact-dialog {
   border-color: #FFFFFF;
   border-style: solid;
   border-width: 0;
+  transition: border-color 180ms ease;
 }
 
 .corner.tl { top: 0; left: 0; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 8px; }

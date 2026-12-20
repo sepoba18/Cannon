@@ -54,12 +54,21 @@
     stream: null,
     track: null,
     torchOn: false,
+    zoomOn: false,
+    zoomMin: 1,
+    zoomTarget: 1,
     detector: null,
-    zxingReader: null,
+    nativeChecked: false,
+    wasmReady: false,
+    wasmInitPromise: null,
     canvas: null,
     timer: null,
     paused: false,
     session: 0,
+    tickCount: 0,
+    lastUnknownCode: "",
+    lastUnknownAt: 0,
+    unknownStreak: 0,
   };
 
   const state = {
@@ -199,6 +208,10 @@
     detailPackBlock: document.getElementById("detailPackBlock"),
     detailPackSavingsNote: document.getElementById("detailPackSavingsNote"),
     detailPackGrid: document.getElementById("detailPackGrid"),
+    detailWebCheckCard: document.getElementById("detailWebCheckCard"),
+    detailWebCheckSub: document.getElementById("detailWebCheckSub"),
+    detailWebCheckBtn: document.getElementById("detailWebCheckBtn"),
+    detailWebCheckResult: document.getElementById("detailWebCheckResult"),
     detailColorBlock: document.getElementById("detailColorBlock"),
     detailColorName: document.getElementById("detailColorName"),
     detailColorRow: document.getElementById("detailColorRow"),
@@ -293,10 +306,16 @@
     scannerTitle: document.getElementById("scannerTitle"),
     closeScannerBtn: document.getElementById("closeScannerBtn"),
     scannerViewfinder: document.getElementById("scannerViewfinder"),
+    scannerReticle: document.querySelector("#scannerViewfinder .scanner-reticle"),
     scannerVideo: document.getElementById("scannerVideo"),
+    scannerZoomBtn: document.getElementById("scannerZoomBtn"),
+    scannerZoomLabel: document.getElementById("scannerZoomLabel"),
     scannerTorchBtn: document.getElementById("scannerTorchBtn"),
     scannerFeedback: document.getElementById("scannerFeedback"),
     scannerManualError: document.getElementById("scannerManualError"),
+    scannerWebLookupBox: document.getElementById("scannerWebLookupBox"),
+    scannerWebLookupBtn: document.getElementById("scannerWebLookupBtn"),
+    scannerWebLookupResult: document.getElementById("scannerWebLookupResult"),
     scannerRetryBtn: document.getElementById("scannerRetryBtn"),
     scannerManualForm: document.getElementById("scannerManualForm"),
     scannerSkuInput: document.getElementById("scannerSkuInput"),
@@ -462,6 +481,10 @@
           if (compactSku && compactSku !== skuUpper) {
             SKU_MAP.set(compactSku, { product: p, variant: v });
           }
+          const noZeroSku = (compactSku || skuUpper).replace(/^0+/, "");
+          if (noZeroSku && !SKU_MAP.has(noZeroSku)) {
+            SKU_MAP.set(noZeroSku, { product: p, variant: v });
+          }
         }
         variantChunks.push(`${v.sku || ""} ${v.color || ""} ${v.size || ""}`);
       }
@@ -570,7 +593,16 @@
   function findProductAndVariantBySku(skuRaw) {
     const raw = (skuRaw || "").trim().toUpperCase();
     if (!raw) return null;
-    return SKU_MAP.get(raw) || SKU_MAP.get(raw.replace(/[^A-Z0-9]/g, "")) || null;
+    const compact = raw.replace(/[^A-Z0-9]/g, "");
+    const noZeroRaw = raw.replace(/^0+/, "");
+    const noZeroCompact = compact.replace(/^0+/, "");
+    return (
+      SKU_MAP.get(raw) ||
+      (compact ? SKU_MAP.get(compact) : null) ||
+      (noZeroRaw ? SKU_MAP.get(noZeroRaw) : null) ||
+      (noZeroCompact ? SKU_MAP.get(noZeroCompact) : null) ||
+      null
+    );
   }
 
   function getEffectiveStoreOffer(product) {
@@ -2032,6 +2064,252 @@
         els.detailDescSpecs.appendChild(row);
       });
     }
+
+    renderDetailWebCheck(product, variant, linePricing);
+  }
+
+  /* ========================================================================
+     Live Web Lookup (cannonhome.cl) inside Detail Modal & Scanner
+     ======================================================================== */
+
+  const webCheckCache = new Map();
+  let detailWebCheckSeq = 0;
+  let scannerWebLookupSku = "";
+
+  function isSafeWebUrl(url) {
+    return typeof url === "string" && /^https?:\/\//i.test(url.trim());
+  }
+
+  function formatCheckedTime(ts) {
+    try {
+      const d = new Date(ts || Date.now());
+      return d.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
+    } catch {
+      return "";
+    }
+  }
+
+  function renderWebCheckResultHtml(entry, compareStorePrice, fallbackQuery, activeSkuUpper) {
+    if (!entry) return "";
+    if (entry.status === "loading") {
+      return `<div class="web-check-match-meta">Consultando precio y stock en vivo en cannonhome.cl...</div>`;
+    }
+    if (entry.status === "error") {
+      return `<div class="web-check-error">${escapeHtml(entry.errorMsg || "No se pudo consultar cannonhome.cl.")}</div>`;
+    }
+    if (entry.status === "empty" || !entry.item) {
+      const searchUrl = `https://cannonhome.cl/catalogsearch/result/?q=${encodeURIComponent(fallbackQuery || "")}`;
+      return (
+        `<div class="web-check-match-meta">No encontrado en cannonhome.cl con «${escapeHtml(fallbackQuery || "")}».</div>` +
+        `<a class="web-check-link" href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer">Buscar manualmente en cannonhome.cl ↗</a>`
+      );
+    }
+
+    const item = entry.item;
+    const webOffer = Math.round(Number(item.precio_oferta) || Number(item.precio_normal) || 0);
+    const webNormal = Math.round(Number(item.precio_normal) || 0);
+    const webPct = Math.round(Number(item.descuento) || 0);
+    const inStock = Boolean(item.stock);
+    const stockCls = inStock ? "is-in-stock" : "is-out-stock";
+    const stockTxt = inStock ? "Disponible en web" : "Agotado en web";
+
+    let priceRow = `<div class="web-check-price-row"><span class="web-check-price">${escapeHtml(formatClp(webOffer))}</span>`;
+    if (webNormal > webOffer && webOffer > 0) {
+      priceRow += `<span class="web-check-old">${escapeHtml(formatClp(webNormal))}</span>`;
+    }
+    if (webPct > 0 && webNormal > webOffer) {
+      priceRow += `<span class="web-check-pct">-${webPct}%</span>`;
+    }
+    priceRow += `<span class="web-check-stock ${stockCls}">${stockTxt}</span></div>`;
+
+    let diffHtml = "";
+    const storeUnit = Math.round(Number(compareStorePrice) || 0);
+    if (storeUnit > 0 && webOffer > 0) {
+      const diff = storeUnit - webOffer;
+      if (Math.abs(diff) < 10) {
+        diffHtml = `<div class="web-check-diff is-equal">Mismo precio que en tienda</div>`;
+      } else if (diff > 0) {
+        diffHtml = `<div class="web-check-diff is-cheaper-web">Web ${escapeHtml(formatClp(diff))} más barato que tienda</div>`;
+      } else {
+        diffHtml = `<div class="web-check-diff is-cheaper-store">Tienda ${escapeHtml(formatClp(Math.abs(diff)))} más barato que web</div>`;
+      }
+    }
+
+    const itemSkuUpper = String(item.sku || "").trim().toUpperCase();
+    const isExact = item.encontrado_por === "sku" || (activeSkuUpper && itemSkuUpper === activeSkuUpper);
+    const matchLabel = isExact ? "Coincidencia exacta" : "Por nombre";
+    const metaParts = [item.nombre || "", itemSkuUpper ? `SKU ${itemSkuUpper}` : "", matchLabel].filter(Boolean);
+    const metaHtml = `<div class="web-check-match-meta">${escapeHtml(metaParts.join(" · "))}</div>`;
+
+    const linkHtml = isSafeWebUrl(item.url)
+      ? `<a class="web-check-link" href="${escapeHtml(item.url.trim())}" target="_blank" rel="noopener noreferrer">Ver en cannonhome.cl ↗</a>`
+      : "";
+
+    return priceRow + diffHtml + metaHtml + linkHtml;
+  }
+
+  function renderDetailWebCheck(product, variant, linePricing) {
+    if (!els.detailWebCheckCard || !els.detailWebCheckBtn || !els.detailWebCheckResult) return;
+    if (!product || !variant) {
+      els.detailWebCheckCard.hidden = true;
+      return;
+    }
+    els.detailWebCheckCard.hidden = false;
+    const skuKey = String(variant.sku || "").trim().toUpperCase();
+    const entry = skuKey ? webCheckCache.get(skuKey) : null;
+    const storeUnit = linePricing ? linePricing.activeUnit : 0;
+
+    if (!entry) {
+      els.detailWebCheckBtn.disabled = false;
+      els.detailWebCheckBtn.textContent = "Consultar web";
+      if (els.detailWebCheckSub) {
+        els.detailWebCheckSub.textContent = "Precio y disponibilidad web en vivo";
+      }
+      els.detailWebCheckResult.hidden = true;
+      els.detailWebCheckResult.innerHTML = "";
+      return;
+    }
+
+    if (entry.status === "loading") {
+      els.detailWebCheckBtn.disabled = true;
+      els.detailWebCheckBtn.textContent = "Consultando...";
+      if (els.detailWebCheckSub) {
+        els.detailWebCheckSub.textContent = `Buscando ${skuKey || product.name}...`;
+      }
+      els.detailWebCheckResult.hidden = false;
+      els.detailWebCheckResult.innerHTML = renderWebCheckResultHtml(entry, storeUnit, skuKey || product.name, skuKey);
+      return;
+    }
+
+    els.detailWebCheckBtn.disabled = false;
+    els.detailWebCheckBtn.textContent = entry.status === "error" ? "Reintentar" : "Actualizar";
+    if (els.detailWebCheckSub) {
+      const timeStr = formatCheckedTime(entry.checkedAt);
+      els.detailWebCheckSub.textContent =
+        entry.status === "ok" && timeStr
+          ? `Revisado hoy a las ${timeStr}`
+          : entry.status === "empty"
+          ? "Sin coincidencia directa en web"
+          : "Precio y disponibilidad web en vivo";
+    }
+    els.detailWebCheckResult.hidden = false;
+    els.detailWebCheckResult.innerHTML = renderWebCheckResultHtml(entry, storeUnit, skuKey || product.name, skuKey);
+  }
+
+  async function runDetailWebCheck() {
+    const product = getProductById(state.detail.productId);
+    if (!product) return;
+    const variant =
+      product.variants.find((v) => v.sku === state.detail.sku) || product.variants[0];
+    if (!variant) return;
+    const skuKey = String(variant.sku || "").trim().toUpperCase();
+    const linePricing = computeLinePricing(product, variant, state.detail.qty);
+
+    if (state.offline || !window.CannonSync || typeof window.CannonSync.queryCannonWebLive !== "function") {
+      webCheckCache.set(skuKey, {
+        status: "error",
+        errorMsg: "Modo sin conexión activo. Desactívalo en Ajustes para consultar cannonhome.cl.",
+        checkedAt: Date.now(),
+      });
+      renderDetailWebCheck(product, variant, linePricing);
+      return;
+    }
+
+    const reqSeq = (detailWebCheckSeq += 1);
+    webCheckCache.set(skuKey, { status: "loading", checkedAt: Date.now() });
+    renderDetailWebCheck(product, variant, linePricing);
+
+    try {
+      const data = await window.CannonSync.queryCannonWebLive({
+        sku: variant.sku,
+        nombre: product.name,
+        plaza: variant.size,
+        forzar: true,
+      });
+      const item = data && Array.isArray(data.resultados) && data.resultados.length ? data.resultados[0] : null;
+      if (item && Number(item.precio_oferta) > 0) {
+        variant.webPrice = Math.round(Number(item.precio_oferta));
+      }
+      webCheckCache.set(skuKey, {
+        status: item ? "ok" : "empty",
+        item,
+        checkedAt: Date.now(),
+      });
+    } catch (err) {
+      webCheckCache.set(skuKey, {
+        status: "error",
+        errorMsg: (err && err.message) || "No se pudo consultar cannonhome.cl.",
+        checkedAt: Date.now(),
+      });
+    }
+
+    if (reqSeq !== detailWebCheckSeq) return;
+    const curProduct = getProductById(state.detail.productId);
+    if (!curProduct) return;
+    const curVariant = curProduct.variants.find((v) => v.sku === state.detail.sku);
+    if (!curVariant || String(curVariant.sku || "").trim().toUpperCase() !== skuKey) return;
+    renderDetailWebCheck(curProduct, curVariant, computeLinePricing(curProduct, curVariant, state.detail.qty));
+  }
+
+  function showScannerWebLookup(code) {
+    const clean = String(code || "").trim();
+    scannerWebLookupSku = clean;
+    if (!els.scannerWebLookupBox || !els.scannerWebLookupBtn || !els.scannerWebLookupResult) return;
+    if (!clean) {
+      els.scannerWebLookupBox.hidden = true;
+      els.scannerWebLookupResult.hidden = true;
+      els.scannerWebLookupResult.innerHTML = "";
+      return;
+    }
+    els.scannerWebLookupBox.hidden = false;
+    els.scannerWebLookupBtn.disabled = false;
+    els.scannerWebLookupBtn.textContent = `Consultar «${clean}» en cannonhome.cl`;
+    els.scannerWebLookupResult.hidden = true;
+    els.scannerWebLookupResult.innerHTML = "";
+  }
+
+  async function runScannerWebLookup() {
+    const code = String(scannerWebLookupSku || (els.scannerSkuInput && els.scannerSkuInput.value) || "").trim();
+    if (!code || !els.scannerWebLookupBtn || !els.scannerWebLookupResult) return;
+    scannerState.paused = true;
+    els.scannerWebLookupBtn.disabled = true;
+    els.scannerWebLookupBtn.textContent = "Consultando...";
+    els.scannerWebLookupResult.hidden = false;
+    els.scannerWebLookupResult.innerHTML = renderWebCheckResultHtml({ status: "loading" }, 0, code, code.toUpperCase());
+
+    if (state.offline || !window.CannonSync || typeof window.CannonSync.queryCannonWebLive !== "function") {
+      els.scannerWebLookupResult.innerHTML = renderWebCheckResultHtml(
+        { status: "error", errorMsg: "Modo sin conexión activo. Desactívalo para consultar cannonhome.cl." },
+        0,
+        code,
+        code.toUpperCase()
+      );
+      els.scannerWebLookupBtn.disabled = false;
+      els.scannerWebLookupBtn.textContent = `Consultar «${code}» en cannonhome.cl`;
+      return;
+    }
+
+    try {
+      const data = await window.CannonSync.queryCannonWebLive({ sku: code, forzar: true });
+      const item = data && Array.isArray(data.resultados) && data.resultados.length ? data.resultados[0] : null;
+      els.scannerWebLookupResult.innerHTML = renderWebCheckResultHtml(
+        { status: item ? "ok" : "empty", item, checkedAt: Date.now() },
+        0,
+        code,
+        code.toUpperCase()
+      );
+      els.scannerWebLookupBtn.textContent = `Actualizar «${code}» en cannonhome.cl`;
+    } catch (err) {
+      els.scannerWebLookupResult.innerHTML = renderWebCheckResultHtml(
+        { status: "error", errorMsg: (err && err.message) || "No se pudo consultar cannonhome.cl." },
+        0,
+        code,
+        code.toUpperCase()
+      );
+      els.scannerWebLookupBtn.textContent = `Reintentar «${code}» en cannonhome.cl`;
+    } finally {
+      els.scannerWebLookupBtn.disabled = false;
+    }
   }
 
   function setAccordionOpen(isOpen) {
@@ -2605,14 +2883,47 @@
   }
 
   /* ========================================================================
-     Live Camera Barcode Scanner (BarcodeDetector + Bundled ZXing Fallback)
+     Live Camera Barcode Scanner (ZXing-C++ WASM + Native BarcodeDetector)
      ======================================================================== */
+
+  const SCAN_FORMATS_ZXING = [
+    "Code128",
+    "Code39",
+    "Code93",
+    "EAN13",
+    "EAN8",
+    "UPCA",
+    "UPCE",
+    "ITF",
+    "Codabar",
+    "QRCode",
+    "DataMatrix",
+  ];
+
+  const SCAN_FORMATS_NATIVE = [
+    "code_128",
+    "code_39",
+    "code_93",
+    "ean_13",
+    "ean_8",
+    "upc_a",
+    "upc_e",
+    "itf",
+    "codabar",
+    "qr_code",
+    "data_matrix",
+  ];
 
   function stopScannerCamera() {
     scannerState.session += 1;
     if (scannerState.timer) {
       clearTimeout(scannerState.timer);
       scannerState.timer = null;
+    }
+    if (scannerState.track && scannerState.torchOn) {
+      try {
+        scannerState.track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+      } catch {}
     }
     if (scannerState.stream) {
       try {
@@ -2626,7 +2937,14 @@
     }
     scannerState.track = null;
     scannerState.torchOn = false;
+    scannerState.zoomOn = false;
+    scannerState.zoomMin = 1;
+    scannerState.zoomTarget = 1;
     scannerState.paused = false;
+    scannerState.tickCount = 0;
+    scannerState.lastUnknownCode = "";
+    scannerState.lastUnknownAt = 0;
+    scannerState.unknownStreak = 0;
     if (els.scannerVideo) {
       try {
         els.scannerVideo.pause();
@@ -2637,64 +2955,185 @@
       els.scannerTorchBtn.hidden = true;
       els.scannerTorchBtn.setAttribute("aria-pressed", "false");
     }
+    if (els.scannerZoomBtn) {
+      els.scannerZoomBtn.hidden = true;
+      els.scannerZoomBtn.setAttribute("aria-pressed", "false");
+    }
+    if (els.scannerZoomLabel) {
+      els.scannerZoomLabel.textContent = "Zoom 1×";
+    }
   }
 
-  async function initBarcodeDecoder() {
-    if ("BarcodeDetector" in window) {
-      try {
-        if (!scannerState.detector) {
-          scannerState.detector = new window.BarcodeDetector({
-            formats: ["code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "itf", "qr_code"],
-          });
-        }
-        return "native";
-      } catch {}
+  function ensureZxingWasm() {
+    if (scannerState.wasmReady) return Promise.resolve(true);
+    if (!window.ZXingWASM || typeof window.ZXingWASM.readBarcodes !== "function") {
+      return Promise.resolve(false);
     }
-    if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
-      try {
-        if (!scannerState.zxingReader) {
-          scannerState.zxingReader = new window.ZXing.BrowserMultiFormatReader();
+    if (!scannerState.wasmInitPromise) {
+      scannerState.wasmInitPromise = (async () => {
+        try {
+          if (typeof window.ZXingWASM.prepareZXingModule === "function") {
+            await window.ZXingWASM.prepareZXingModule({
+              overrides: {
+                locateFile: (path, prefix) =>
+                  path.endsWith(".wasm")
+                    ? "/static/vendor/zxing/zxing_reader.wasm"
+                    : prefix + path,
+              },
+              equalityFn: Object.is,
+              fireImmediately: true,
+            });
+          } else if (typeof window.ZXingWASM.setZXingModuleOverrides === "function") {
+            window.ZXingWASM.setZXingModuleOverrides({
+              locateFile: (path, prefix) =>
+                path.endsWith(".wasm")
+                  ? "/static/vendor/zxing/zxing_reader.wasm"
+                  : prefix + path,
+            });
+          }
+          scannerState.wasmReady = true;
+          return true;
+        } catch {
+          scannerState.wasmInitPromise = null;
+          return false;
         }
-        return "zxing";
-      } catch {}
+      })();
     }
-    return null;
+    return scannerState.wasmInitPromise;
   }
 
-  function scheduleNextScanTick(sessionId, mode) {
+  async function ensureNativeDetector() {
+    if (scannerState.nativeChecked) return scannerState.detector;
+    scannerState.nativeChecked = true;
+    if (!("BarcodeDetector" in window)) return null;
+    try {
+      let formats = SCAN_FORMATS_NATIVE;
+      if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
+        const supported = await window.BarcodeDetector.getSupportedFormats();
+        if (Array.isArray(supported) && supported.length) {
+          const filtered = SCAN_FORMATS_NATIVE.filter((f) => supported.includes(f));
+          if (filtered.length) formats = filtered;
+        }
+      }
+      scannerState.detector = new window.BarcodeDetector({ formats });
+    } catch {
+      scannerState.detector = null;
+    }
+    return scannerState.detector;
+  }
+
+  function captureScanFrame(video, fullVisible) {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+
+    const elW = video.clientWidth || vw;
+    const elH = video.clientHeight || vh;
+
+    // Exact mapping for CSS object-fit: cover
+    const coverScale = Math.max(elW / vw, elH / vh);
+    const dispW = vw * coverScale;
+    const dispH = vh * coverScale;
+    const offsetX = (dispW - elW) / 2;
+    const offsetY = (dispH - elH) / 2;
+
+    let sx = Math.max(0, offsetX / coverScale);
+    let sy = Math.max(0, offsetY / coverScale);
+    let sw = Math.min(vw - sx, elW / coverScale);
+    let sh = Math.min(vh - sy, elH / coverScale);
+
+    if (!fullVisible && els.scannerReticle) {
+      const vRect = video.getBoundingClientRect();
+      const rRect = els.scannerReticle.getBoundingClientRect();
+      if (vRect.width > 0 && vRect.height > 0 && rRect.width > 0 && rRect.height > 0) {
+        const padX = rRect.width * 0.18;
+        const padY = rRect.height * 0.35;
+        const rx = Math.max(0, rRect.left - vRect.left - padX);
+        const ry = Math.max(0, rRect.top - vRect.top - padY);
+        const rr = Math.min(vRect.width, rRect.right - vRect.left + padX);
+        const rb = Math.min(vRect.height, rRect.bottom - vRect.top + padY);
+
+        const mappedX = (rx + offsetX) / coverScale;
+        const mappedY = (ry + offsetY) / coverScale;
+        const mappedW = (rr - rx) / coverScale;
+        const mappedH = (rb - ry) / coverScale;
+
+        if (mappedW >= 40 && mappedH >= 30) {
+          sx = Math.max(0, Math.min(vw - 1, mappedX));
+          sy = Math.max(0, Math.min(vh - 1, mappedY));
+          sw = Math.max(1, Math.min(vw - sx, mappedW));
+          sh = Math.max(1, Math.min(vh - sy, mappedH));
+        }
+      }
+    }
+
+    const maxSide = fullVisible ? 1080 : 1280;
+    const longest = Math.max(sw, sh);
+    const outScale = longest > maxSide ? maxSide / longest : 1;
+    const dw = Math.max(1, Math.round(sw * outScale));
+    const dh = Math.max(1, Math.round(sh * outScale));
+
+    if (!scannerState.canvas) {
+      scannerState.canvas = document.createElement("canvas");
+    }
+    const canvas = scannerState.canvas;
+    if (canvas.width !== dw || canvas.height !== dh) {
+      canvas.width = dw;
+      canvas.height = dh;
+    }
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+    return { canvas, ctx, width: dw, height: dh };
+  }
+
+  function scheduleNextScanTick(sessionId, engines, delayMs) {
     if (scannerState.session !== sessionId || !els.scannerDialog.open) return;
-    scannerState.timer = setTimeout(() => runScanFrame(sessionId, mode), 210);
+    const wait = typeof delayMs === "number" ? delayMs : 90;
+    scannerState.timer = setTimeout(() => runScanFrame(sessionId, engines), wait);
   }
 
-  async function runScanFrame(sessionId, mode) {
+  async function runScanFrame(sessionId, engines) {
     if (scannerState.session !== sessionId || !els.scannerDialog.open || scannerState.paused) return;
     const video = els.scannerVideo;
     if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
-      scheduleNextScanTick(sessionId, mode);
+      scheduleNextScanTick(sessionId, engines, 120);
       return;
     }
 
+    const t0 = performance.now();
+    const fullVisible = scannerState.tickCount % 4 === 3;
+    scannerState.tickCount += 1;
+
     let decodedRaw = "";
     try {
-      if (mode === "native" && scannerState.detector) {
-        const hits = await scannerState.detector.detect(video);
-        if (hits && hits.length && hits[0].rawValue) {
-          decodedRaw = String(hits[0].rawValue).trim();
+      const frame = captureScanFrame(video, fullVisible);
+      if (frame) {
+        // Fast path: native BarcodeDetector (Android Chrome)
+        if (engines.native && scannerState.detector) {
+          try {
+            const hits = await scannerState.detector.detect(frame.canvas);
+            if (hits && hits.length && hits[0].rawValue) {
+              decodedRaw = String(hits[0].rawValue).trim();
+            }
+          } catch {}
         }
-      } else if (mode === "zxing" && scannerState.zxingReader) {
-        if (!scannerState.canvas) {
-          scannerState.canvas = document.createElement("canvas");
-        }
-        const scale = Math.min(1, 720 / video.videoWidth);
-        const w = Math.max(160, Math.round(video.videoWidth * scale));
-        const h = Math.max(120, Math.round(video.videoHeight * scale));
-        scannerState.canvas.width = w;
-        scannerState.canvas.height = h;
-        const ctx = scannerState.canvas.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(video, 0, 0, w, h);
-        const res = await scannerState.zxingReader.decodeFromCanvas(scannerState.canvas);
-        if (res && typeof res.getText === "function") {
-          decodedRaw = String(res.getText()).trim();
+
+        // High-accuracy path: ZXing-C++ WASM (iOS Safari + Android 1D fallback)
+        if (!decodedRaw && engines.wasm && window.ZXingWASM) {
+          const imgData = frame.ctx.getImageData(0, 0, frame.width, frame.height);
+          const results = await window.ZXingWASM.readBarcodes(imgData, {
+            formats: SCAN_FORMATS_ZXING,
+            tryHarder: true,
+            tryRotate: true,
+            tryInvert: true,
+            tryDownscale: true,
+            minLineCount: 1,
+            maxNumberOfSymbols: 1,
+          });
+          if (results && results.length && results[0].isValid !== false && results[0].text) {
+            decodedRaw = String(results[0].text).trim();
+          }
         }
       }
     } catch {
@@ -2703,26 +3142,120 @@
 
     if (scannerState.session !== sessionId || !els.scannerDialog.open) return;
 
-    if (decodedRaw) {
+    if (decodedRaw.length >= 3) {
       const match = findProductAndVariantBySku(decodedRaw);
       if (match) {
+        try {
+          if (navigator.vibrate) navigator.vibrate(45);
+        } catch {}
         triggerScanLookup(decodedRaw);
         return;
       }
-      scannerState.paused = true;
-      playSound("remove");
-      els.scannerSkuInput.value = decodedRaw;
-      els.scannerFeedback.textContent = `Leído: ${decodedRaw} · No está en catálogo`;
-      setTimeout(() => {
-        if (scannerState.session !== sessionId || !els.scannerDialog.open) return;
-        scannerState.paused = false;
-        els.scannerFeedback.textContent = "Apunta al código de barras de la etiqueta";
-        scheduleNextScanTick(sessionId, mode);
-      }, 1600);
-      return;
+
+      // Require 2 consecutive matching reads before alerting unknown code
+      const now = Date.now();
+      if (decodedRaw === scannerState.lastUnknownCode && now - scannerState.lastUnknownAt < 1600) {
+        scannerState.unknownStreak += 1;
+      } else {
+        scannerState.lastUnknownCode = decodedRaw;
+        scannerState.unknownStreak = 1;
+      }
+      scannerState.lastUnknownAt = now;
+
+      if (scannerState.unknownStreak >= 2) {
+        scannerState.paused = true;
+        scannerState.unknownStreak = 0;
+        scannerState.lastUnknownCode = "";
+        playSound("remove");
+        try {
+          if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+        } catch {}
+        els.scannerSkuInput.value = decodedRaw;
+        els.scannerFeedback.textContent = `Leído: ${decodedRaw} · No está en catálogo`;
+        showScannerWebLookup(decodedRaw);
+        setTimeout(() => {
+          if (scannerState.session !== sessionId || !els.scannerDialog.open) return;
+          scannerState.paused = false;
+          els.scannerFeedback.textContent = "Centra el código de barras en el recuadro";
+          scheduleNextScanTick(sessionId, engines, 90);
+        }, 1400);
+        return;
+      }
+      els.scannerFeedback.textContent = `Verificando ${decodedRaw}...`;
+    } else if (scannerState.lastUnknownCode && Date.now() - scannerState.lastUnknownAt > 1600) {
+      scannerState.lastUnknownCode = "";
+      scannerState.unknownStreak = 0;
+      els.scannerFeedback.textContent = "Centra el código de barras en el recuadro";
     }
 
-    scheduleNextScanTick(sessionId, mode);
+    const elapsed = performance.now() - t0;
+    const delay = elapsed > 120 ? 110 : 70;
+    scheduleNextScanTick(sessionId, engines, delay);
+  }
+
+  async function obtainScannerStream() {
+    // No strict min: constraints so iOS Safari portrait never throws OverconstrainedError
+    const attempts = [
+      { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      { facingMode: { ideal: "environment" } },
+      true,
+    ];
+    let lastErr = null;
+    for (const video of attempts) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      } catch (err) {
+        lastErr = err;
+        const name = (err && err.name) || "";
+        if (
+          name === "NotAllowedError" ||
+          name === "PermissionDeniedError" ||
+          name === "NotFoundError" ||
+          name === "DevicesNotFoundError"
+        ) {
+          throw err;
+        }
+      }
+    }
+    throw lastErr || new Error("No camera stream");
+  }
+
+  async function configureScannerTrack(track) {
+    if (!track) return;
+    let caps = {};
+    try {
+      if (typeof track.getCapabilities === "function") {
+        caps = track.getCapabilities() || {};
+      }
+    } catch {
+      caps = {};
+    }
+
+    if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+      try {
+        track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+      } catch {}
+    }
+
+    if (caps.torch && els.scannerTorchBtn) {
+      els.scannerTorchBtn.hidden = false;
+      els.scannerTorchBtn.setAttribute("aria-pressed", "false");
+    }
+
+    if (caps.zoom && typeof caps.zoom.max === "number") {
+      const zMin = Math.max(typeof caps.zoom.min === "number" ? caps.zoom.min : 1, 1);
+      if (caps.zoom.max > zMin + 0.25 && els.scannerZoomBtn) {
+        scannerState.zoomMin = zMin;
+        scannerState.zoomTarget = Math.min(caps.zoom.max, Math.max(1.8, zMin + 0.6));
+        scannerState.zoomOn = false;
+        els.scannerZoomBtn.hidden = false;
+        els.scannerZoomBtn.setAttribute("aria-pressed", "false");
+        if (els.scannerZoomLabel) {
+          els.scannerZoomLabel.textContent = "Zoom 1×";
+        }
+      }
+    }
   }
 
   async function startScannerCamera() {
@@ -2738,22 +3271,19 @@
       return;
     }
 
+    // Pre-warm WASM and native detector in parallel with camera startup
+    const wasmPromise = ensureZxingWasm();
+    const nativePromise = ensureNativeDetector();
+
     let stream = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
+      stream = await obtainScannerStream();
     } catch {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      } catch {
-        if (scannerState.session !== sessionId) return;
-        els.scannerFeedback.textContent = "Cámara sin permiso · Activa el permiso en la app o navegador, o escribe el código abajo.";
-        els.scannerRetryBtn.hidden = false;
-        if (els.scannerSkuInput) els.scannerSkuInput.focus({ preventScroll: true });
-        return;
-      }
+      if (scannerState.session !== sessionId) return;
+      els.scannerFeedback.textContent = "Cámara sin permiso · Activa el permiso en la app o navegador, o escribe el código abajo.";
+      els.scannerRetryBtn.hidden = false;
+      if (els.scannerSkuInput) els.scannerSkuInput.focus({ preventScroll: true });
+      return;
     }
 
     if (scannerState.session !== sessionId || !els.scannerDialog.open) {
@@ -2763,30 +3293,26 @@
 
     scannerState.stream = stream;
     scannerState.track = stream.getVideoTracks()[0] || null;
+    els.scannerVideo.setAttribute("playsinline", "true");
+    els.scannerVideo.playsInline = true;
+    els.scannerVideo.muted = true;
+    els.scannerVideo.autoplay = true;
     els.scannerVideo.srcObject = stream;
     try {
       await els.scannerVideo.play();
     } catch {}
 
-    if (scannerState.track && typeof scannerState.track.getCapabilities === "function") {
-      try {
-        const caps = scannerState.track.getCapabilities();
-        if (caps && caps.torch && els.scannerTorchBtn) {
-          els.scannerTorchBtn.hidden = false;
-          els.scannerTorchBtn.setAttribute("aria-pressed", "false");
-        }
-      } catch {}
-    }
-
-    const mode = await initBarcodeDecoder();
+    await configureScannerTrack(scannerState.track);
+    const [wasmOk, nativeDetector] = await Promise.all([wasmPromise, nativePromise]);
     if (scannerState.session !== sessionId || !els.scannerDialog.open) return;
 
-    if (!mode) {
-      els.scannerFeedback.textContent = "Cámara activa · Escribe el SKU si no auto-detecta";
+    const engines = { wasm: Boolean(wasmOk), native: Boolean(nativeDetector) };
+    if (!engines.wasm && !engines.native) {
+      els.scannerFeedback.textContent = "Cámara activa · Motor no disponible, escribe el SKU abajo";
       return;
     }
-    els.scannerFeedback.textContent = "Apunta al código de barras de la etiqueta";
-    scheduleNextScanTick(sessionId, mode);
+    els.scannerFeedback.textContent = "Centra el código de barras en el recuadro";
+    scheduleNextScanTick(sessionId, engines, 80);
   }
 
   function clearScannerInlineError() {
@@ -2797,6 +3323,7 @@
     if (els.scannerSkuInput) {
       els.scannerSkuInput.classList.remove("is-error");
     }
+    showScannerWebLookup("");
   }
 
   function openScanner() {
@@ -2819,6 +3346,7 @@
           els.scannerSkuInput.focus({ preventScroll: true });
         }
         els.scannerFeedback.textContent = "Código no encontrado en catálogo";
+        showScannerWebLookup(cleanRaw);
       } else {
         showToast(`No se encontró el código ${cleanRaw}`);
       }
@@ -6845,6 +7373,24 @@
         startScannerCamera();
       });
     }
+    if (els.scannerZoomBtn) {
+      els.scannerZoomBtn.addEventListener("click", async () => {
+        if (!scannerState.track) return;
+        const nextZoom = !scannerState.zoomOn;
+        const target = nextZoom ? scannerState.zoomTarget : scannerState.zoomMin;
+        try {
+          await scannerState.track.applyConstraints({ advanced: [{ zoom: target }] });
+          scannerState.zoomOn = nextZoom;
+          els.scannerZoomBtn.setAttribute("aria-pressed", String(nextZoom));
+          if (els.scannerZoomLabel) {
+            els.scannerZoomLabel.textContent = nextZoom ? `Zoom ${target.toFixed(1)}×` : "Zoom 1×";
+          }
+          playSound("tap");
+        } catch {
+          showToast("Zoom no compatible en este lente");
+        }
+      });
+    }
     if (els.scannerTorchBtn) {
       els.scannerTorchBtn.addEventListener("click", async () => {
         if (!scannerState.track) return;
@@ -6859,6 +7405,26 @@
         }
       });
     }
+    if (els.scannerViewfinder) {
+      els.scannerViewfinder.addEventListener("click", async (e) => {
+        if (e.target && e.target.closest && e.target.closest("button")) return;
+        if (els.scannerReticle) {
+          els.scannerReticle.classList.remove("is-refocus");
+          void els.scannerReticle.offsetWidth;
+          els.scannerReticle.classList.add("is-refocus");
+          setTimeout(() => {
+            if (els.scannerReticle) els.scannerReticle.classList.remove("is-refocus");
+          }, 260);
+        }
+        if (!scannerState.track || typeof scannerState.track.getCapabilities !== "function") return;
+        try {
+          const caps = scannerState.track.getCapabilities() || {};
+          if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+            await scannerState.track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+          }
+        } catch {}
+      });
+    }
     els.demoScanBtns.forEach((btn) => {
       btn.addEventListener("click", () => triggerScanLookup(btn.dataset.scanSku));
     });
@@ -6871,6 +7437,18 @@
             triggerScanLookup(els.scannerSkuInput.value);
           }
         }
+      });
+    }
+    if (els.detailWebCheckBtn) {
+      els.detailWebCheckBtn.addEventListener("click", () => {
+        playSound("tap");
+        runDetailWebCheck();
+      });
+    }
+    if (els.scannerWebLookupBtn) {
+      els.scannerWebLookupBtn.addEventListener("click", () => {
+        playSound("tap");
+        runScannerWebLookup();
       });
     }
     els.scannerManualForm.addEventListener("submit", (e) => {

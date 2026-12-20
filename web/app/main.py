@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import html
 import io
 import json
+import mimetypes
 import re
 import uuid
 
@@ -45,6 +46,8 @@ async def agregar_headers_privacidad(request: Request, call_next):
     return response
 
 
+mimetypes.add_type("application/wasm", ".wasm")
+
 if config.STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 
@@ -83,7 +86,7 @@ def apple_touch_icon():
 def raiz():
     index_file = config.STATIC_DIR / "index.html"
     if index_file.exists():
-        return FileResponse(str(index_file))
+        return FileResponse(str(index_file), headers={"Cache-Control": "no-cache"})
     return JSONResponse({"ok": True, "servicio": "Cannon Web"})
 
 
@@ -718,13 +721,19 @@ async def consultar_web(
     nombre="",
     plaza="",
     forzar=0,
+    solo_consulta=0,
 ):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
         try:
             res = await cannon_web.consultar_con_cache(
-                conn, sku=sku, nombre=nombre, plaza=plaza, forzar=bool(forzar)
+                conn,
+                sku=sku,
+                nombre=nombre,
+                plaza=plaza,
+                forzar=bool(forzar),
+                actualizar_catalogo=not bool(solo_consulta),
             )
         except Exception as exc:
             raise HTTPException(
@@ -732,7 +741,7 @@ async def consultar_web(
                 detail=f"No se pudo consultar cannonhome.cl: {exc}",
             )
 
-        if res.get("revalidar"):
+        if res.get("revalidar") and not bool(solo_consulta):
             background_tasks.add_task(_revalidar_en_segundo_plano, sku, nombre, plaza)
         return res
     finally:
