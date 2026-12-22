@@ -38,4 +38,5 @@ CURRENT_TASK.md
 __pycache__/
 android/app/src/main/java/graphify-out/
 android/app/build/
+android/build/
 android/local.properties

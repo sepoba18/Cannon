@@ -182,3 +182,45 @@
 #openAdminBtn[hidden] {
   display: none !important;
 }
+
+.cannon-fallback-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 8500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: #fef3c7;
+  color: #78350f;
+  border-bottom: 1px solid #f59e0b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.cannon-fallback-banner[hidden] {
+  display: none !important;
+}
+
+body.has-fallback-banner {
+  padding-top: 30px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme-pref="light"]) .cannon-fallback-banner {
+    background: #422006;
+    color: #fde68a;
+    border-bottom-color: #b45309;
+  }
+}
+
+:root[data-theme-pref="dark"] .cannon-fallback-banner {
+  background: #422006;
+  color: #fde68a;
+  border-bottom-color: #b45309;
+}

@@ -30,15 +30,64 @@
   const adminSesionesList = document.getElementById("adminSesionesList");
 
   let currentUser = null;
+  let fallbackActive = false;
+
+  function formatearFechaCorta(iso) {
+    if (!iso) return "";
+    try {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit", year: "numeric" });
+    } catch {
+      return "";
+    }
+  }
+
+  function mostrarBannerRespaldo(activo, updatedAt) {
+    fallbackActive = Boolean(activo);
+    let banner = document.getElementById("cannonFallbackBanner");
+    if (!fallbackActive) {
+      if (banner) banner.hidden = true;
+      document.body.classList.remove("has-fallback-banner");
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "cannonFallbackBanner";
+      banner.className = "cannon-fallback-banner";
+      banner.setAttribute("role", "status");
+      banner.setAttribute("aria-live", "polite");
+      document.body.prepend(banner);
+    }
+    const fecha = formatearFechaCorta(updatedAt);
+    banner.textContent = fecha
+      ? `Modo respaldo activo (solo lectura) · Precios al ${fecha}`
+      : "Modo respaldo activo (solo lectura)";
+    banner.hidden = false;
+    document.body.classList.add("has-fallback-banner");
+    if (openAdminBtn) openAdminBtn.hidden = true;
+  }
 
   async function apiJson(url, opts) {
     const res = await fetch(url, { ...(opts || {}), credentials: "same-origin" });
+    const esFallback = res.headers.get("X-Cannon-Mode") === "fallback";
     if (res.status === 401) {
+      if (esFallback) mostrarBannerRespaldo(true);
       showLogin();
       throw new Error("No autenticado");
     }
     const data = await res.json().catch(() => ({}));
+    if (esFallback || data.fallback === true) {
+      mostrarBannerRespaldo(true, data.updated_at || data.meta?.updatedAt || "");
+    } else if (res.ok && !esFallback && url === "/api/me") {
+      mostrarBannerRespaldo(false);
+    }
     if (!res.ok) {
+      if (res.status === 503) {
+        throw new Error(
+          data.detail || "Servidor principal sin conexión (modo respaldo solo lectura)."
+        );
+      }
       throw new Error(data.detail || `Error HTTP ${res.status}`);
     }
     return data;
@@ -65,7 +114,7 @@
       authSessionLabel.textContent = user && user.alias ? `${user.alias} · Salir` : "Salir";
     }
     if (openAdminBtn) {
-      openAdminBtn.hidden = !(user && user.rol === "admin");
+      openAdminBtn.hidden = fallbackActive || !(user && user.rol === "admin");
     }
   }
 
