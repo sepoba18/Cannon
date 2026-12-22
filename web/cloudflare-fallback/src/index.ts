@@ -48,7 +48,11 @@ function aplicarHeadersPrivacidad(response: Response, modo?: "fallback"): Respon
 	});
 }
 
-function jsonFallback(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+function jsonFallback(
+	data: unknown,
+	status = 200,
+	extraHeaders?: Record<string, string>,
+): Response {
 	const headers = new Headers({
 		"Content-Type": "application/json; charset=utf-8",
 		"Cache-Control": "no-store",
@@ -58,10 +62,17 @@ function jsonFallback(data: unknown, status = 200, extraHeaders?: Record<string,
 			headers.set(k, v);
 		}
 	}
-	return aplicarHeadersPrivacidad(new Response(JSON.stringify(data), { status, headers }), "fallback");
+	return aplicarHeadersPrivacidad(
+		new Response(JSON.stringify(data), { status, headers }),
+		"fallback",
+	);
 }
 
-function textFallback(text: string, status = 200, contentType = "text/plain; charset=utf-8"): Response {
+function textFallback(
+	text: string,
+	status = 200,
+	contentType = "text/plain; charset=utf-8",
+): Response {
 	return aplicarHeadersPrivacidad(
 		new Response(text, {
 			status,
@@ -110,9 +121,18 @@ async function servirAsset(
 	const targetUrl = new URL(request.url);
 	targetUrl.pathname = assetPath;
 	targetUrl.search = "";
+	if (!env.ASSETS) {
+		return aplicarHeadersPrivacidad(
+			new Response("Assets no disponibles", { status: 503 }),
+			"fallback",
+		);
+	}
 	const res = await env.ASSETS.fetch(new Request(targetUrl.toString(), { method: "GET" }));
 	if (!res.ok) {
-		return aplicarHeadersPrivacidad(new Response("No encontrado", { status: res.status }), "fallback");
+		return aplicarHeadersPrivacidad(
+			new Response("No encontrado", { status: res.status }),
+			"fallback",
+		);
 	}
 	const headers = new Headers(res.headers);
 	const mime = obtenerContentTypePorRuta(assetPath);
@@ -151,7 +171,10 @@ async function intentarOrigen(request: Request, url: URL): Promise<Response | nu
 
 		if (debeFirmarEdge && env.EDGE_SESSION_SECRET) {
 			const clone = upstreamRes.clone();
-			const data = (await clone.json().catch(() => null)) as { alias?: string; rol?: string } | null;
+			const data = (await clone.json().catch(() => null)) as {
+				alias?: string;
+				rol?: string;
+			} | null;
 			if (data && typeof data.alias === "string" && data.alias.trim()) {
 				const token = await firmarSesionEdge(
 					{
@@ -283,7 +306,10 @@ async function manejarFallback(request: Request, url: URL): Promise<Response> {
 		if (path === "/carteles") {
 			const sesion = await exigirSesionEdge(request);
 			if (!sesion) {
-				return aplicarHeadersPrivacidad(Response.redirect(new URL("/", url.origin).toString(), 302), "fallback");
+				return aplicarHeadersPrivacidad(
+					Response.redirect(new URL("/", url.origin).toString(), 302),
+					"fallback",
+				);
 			}
 			return servirAsset(request, "/carteles.html", { "Cache-Control": "no-cache" });
 		}
