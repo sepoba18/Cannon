@@ -1,0 +1,89 @@
+{
+  "branding": {
+    "slug": "demo-boutique",
+    "name": "Norte Sur Vestuario",
+    "shortName": "Norte Sur",
+    "brandName": "Norte Sur",
+    "branch": "Sucursal Providencia",
+    "branchShort": "Providencia",
+    "tagline": "Consulta de Precios",
+    "clientNotice": "Precios vigentes hoy en Norte Sur Vestuario · Sucursal Providencia · Sujeto a stock en tienda.",
+    "fichaFooter": "Confirmar precios en caja",
+    "posterLogoUrl": "",
+    "downloadFilename": "Catalogo_demo-boutique_Actual.xlsx"
+  },
+  "pwa": {
+    "name": "Norte Sur — Cotizador",
+    "shortName": "Norte Sur",
+    "description": "Catálogo y precios Norte Sur Vestuario",
+    "themeColor": "#1D5B79",
+    "manifestThemeColor": "#1D5B79",
+    "backgroundColor": "#f3f7fa"
+  },
+  "theme": {
+    "primaryLight": "#1D5B79",
+    "primaryDark": "#4FA3C7",
+    "primaryHoverLight": "#164860",
+    "primaryHoverDark": "#69B5D6",
+    "primaryContainerLight": "#E0F1F8",
+    "primaryContainerDark": "#14384A",
+    "onPrimaryContainerLight": "#0E3447",
+    "onPrimaryContainerDark": "#D5EEF8",
+    "fichaPrimary": "#1D5B79",
+    "fichaTitle": "#10374A",
+    "fichaAccent": "#2A7A9E",
+    "fichaBadge": "#C93B2B"
+  },
+  "currency": {
+    "code": "CLP",
+    "symbol": "$",
+    "thousandsSeparator": ".",
+    "spaceAfterSymbol": true
+  },
+  "pricing": {
+    "roundingRule": "standard",
+    "storeSourceLabel": "Lista Tienda",
+    "webSourceLabel": "Web"
+  },
+  "variants": {
+    "mode": "free",
+    "defaultLabel": "Única",
+    "order": {
+      "XS": 1,
+      "S": 2,
+      "M": 3,
+      "L": 4,
+      "XL": 5,
+      "XXL": 6,
+      "Única": 99
+    },
+    "aliases": {
+      "unica": "Única",
+      "única": "Única"
+    }
+  },
+  "signs": {
+    "defaultHeaderLine1": "TEMPORADA VERANO",
+    "defaultHeaderLine2": "NORTE SUR",
+    "defaultBrandSubtitle": "Norte Sur Vestuario",
+    "qrTitle": "ESCANEA EL QR",
+    "qrSubtitle": "Y REVISA TALLAS Y PRECIOS",
+    "qrFooter": "escaneando el código del producto.",
+    "footerNote": "CONFIRMAR PRECIOS EN CAJA"
+  },
+  "catalog": {
+    "preferredSheetNames": [],
+    "defaultProductFallback": "Producto Norte Sur"
+  },
+  "features": {
+    "externalWebLookup": {
+      "enabled": false,
+      "provider": "",
+      "label": "",
+      "searchUrlTemplate": ""
+    },
+    "storeStock": true,
+    "campaignMode": true,
+    "signs": true
+  }
+}

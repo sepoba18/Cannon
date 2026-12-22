@@ -7,7 +7,7 @@ from pathlib import Path
 
 import openpyxl
 
-from app import config
+from app import config, tenant
 from app.db import ahora_iso, get_config, set_config
 
 PLAZAS_ETIQUETAS = {
@@ -63,10 +63,7 @@ def _slugify(texto):
 
 
 def _calcular_oferta_cannon(precio_normal, descuento):
-    if not descuento or descuento <= 0:
-        return int(round(precio_normal))
-    raw = float(precio_normal) * (1.0 - (float(descuento) / 100.0))
-    return max(0, int(round(raw / 100.0) * 100 - 10))
+    return tenant.calcular_precio_oferta(precio_normal, descuento)
 
 
 def _bump_etag_seq(conn):
@@ -76,11 +73,7 @@ def _bump_etag_seq(conn):
 
 
 def formatear_plaza(plaza_codigo):
-    raw = str(plaza_codigo or "").strip()
-    if not raw:
-        return "Única"
-    clave = " ".join(raw.lower().split())
-    return PLAZAS_ETIQUETAS.get(clave, raw)
+    return tenant.formatear_variante(plaza_codigo)
 
 
 def _parsear_numero(valor, permitir_miles_punto=True):
@@ -123,7 +116,7 @@ def _detectar_columnas(header_cells):
             mapa["producto"] = idx
         elif "CATEGOR" in titulo:
             mapa["categoria"] = idx
-        elif any(k in titulo for k in ("PLAZA", "MEDIDA")):
+        elif any(k in titulo for k in ("PLAZA", "MEDIDA", "TALLA", "VARIANTE", "TAMAÑO", "TAMANO")):
             mapa["plaza"] = idx
         elif any(k in titulo for k in ("PRECIO", "NORMAL")):
             mapa["precio"] = idx
@@ -140,11 +133,14 @@ def importar_excel_a_sqlite(conn, excel_path=None):
 
     wb = openpyxl.load_workbook(str(ruta), read_only=True, data_only=True)
     try:
-        if "Catálogo Cannon" in wb.sheetnames:
-            ws = wb["Catálogo Cannon"]
-        elif "Resumen General" in wb.sheetnames:
-            ws = wb["Resumen General"]
-        else:
+        tcfg = tenant.load_tenant_config()
+        hojas_preferidas = tcfg.get("catalog", {}).get("preferredSheetNames") or []
+        ws = None
+        for hoja in hojas_preferidas:
+            if hoja in wb.sheetnames:
+                ws = wb[hoja]
+                break
+        if ws is None:
             ws = wb.active
 
         filas_iter = ws.iter_rows(values_only=True)
@@ -663,6 +659,13 @@ def obtener_catalogo_v2(conn):
     ).fetchall()
     custom_photos = {r["producto_id"]: r["photo_url"] for r in fotos_rows if r["photo_url"]}
 
+    tcfg = tenant.load_tenant_config()
+    branding = tcfg.get("branding", {})
+    brand_name = branding.get("brandName") or "Cannon"
+    store_name = branding.get("name") or "Cannon Home"
+    tenant_slug = branding.get("slug") or "cannon"
+    rounding_rule = tcfg.get("pricing", {}).get("roundingRule") or "standard"
+
     categorias_map = {}
     productos_map = {}
     out_of_stock = {}
@@ -679,7 +682,7 @@ def obtener_catalogo_v2(conn):
                 "id": prod_id,
                 "name": f["nombre"],
                 "category": cat_id,
-                "brand": "Cannon",
+                "brand": brand_name,
                 "image": custom_photos.get(prod_id, ""),
                 "hasPacks": False,
                 "defaultStoreOffer": store_offers.get(prod_id),
@@ -752,7 +755,9 @@ def obtener_catalogo_v2(conn):
     return {
         "meta": {
             "catalogBuildId": f"sqlite-v{version}",
-            "store": "Cannon Home",
+            "store": store_name,
+            "tenantSlug": tenant_slug,
+            "roundingRule": rounding_rule,
             "promoCampaign": campana_nombre if campana_activa else "",
             "updatedAt": actualizado_en,
             "sourceSummary": f"{len(products)} productos · {len(filas)} códigos",

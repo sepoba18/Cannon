@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 import segno
 
-from app import auth, cannon_web, catalogo, config, db, sesiones
+from app import auth, cannon_web, catalogo, config, db, sesiones, tenant
 
 
 @asynccontextmanager
@@ -57,11 +57,39 @@ def robots_txt():
     return "User-agent: *\nDisallow: /\n"
 
 
+@app.get("/api/tenant-config")
+def get_tenant_config():
+    return JSONResponse(
+        content=tenant.get_public_tenant_config(),
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 @app.get("/manifest.webmanifest")
 def manifest_webmanifest():
-    return FileResponse(
-        str(config.STATIC_DIR / "manifest.webmanifest"),
+    tcfg = tenant.load_tenant_config()
+    pwa = tcfg.get("pwa", {})
+    manifest = {
+        "name": pwa.get("name") or "Cotizador Web",
+        "short_name": pwa.get("shortName") or "Cotizador",
+        "description": pwa.get("description") or "Cotizador y catálogo comercial",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": pwa.get("backgroundColor") or "#f6f8fc",
+        "theme_color": pwa.get("manifestThemeColor") or pwa.get("themeColor") or "#1b4d89",
+        "lang": "es-CL",
+        "icons": [
+            {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+            {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+    return JSONResponse(
+        content=manifest,
         media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
     )
 
 
@@ -127,18 +155,25 @@ def generar_qr_svg(request: Request, data=""):
 
 
 def _calcular_oferta_cannon(precio_normal, descuento):
-    if not descuento or descuento <= 0:
-        return int(round(precio_normal))
-    raw = precio_normal * (1.0 - (descuento / 100.0))
-    return max(0, int(round(raw / 100.0) * 100 - 10))
+    return tenant.calcular_precio_oferta(precio_normal, descuento)
 
 
 def _formato_clp(valor):
-    return "$ " + f"{int(round(valor)):,}".replace(",", ".")
+    return tenant.formatear_moneda(valor)
 
 
 @app.get("/p/{sku}", response_class=HTMLResponse)
 def ficha_publica_producto(sku):
+    tcfg = tenant.load_tenant_config()
+    branding = tcfg.get("branding", {})
+    tema = tcfg.get("theme", {})
+    brand_title = html.escape(branding.get("name") or "Tienda")
+    ficha_footer = html.escape(branding.get("fichaFooter") or "Confirmar precios en caja")
+    color_primary = html.escape(tema.get("fichaPrimary") or "#0f2d52")
+    color_title = html.escape(tema.get("fichaTitle") or "#0c2340")
+    color_accent = html.escape(tema.get("fichaAccent") or "#1f4e79")
+    color_badge = html.escape(tema.get("fichaBadge") or "#c00000")
+
     sku_limpio = str(sku or "").strip()
     if not sku_limpio or len(sku_limpio) > 40:
         return HTMLResponse("<h1>Producto no encontrado</h1>", status_code=404)
@@ -156,12 +191,12 @@ def ficha_publica_producto(sku):
         ).fetchone()
         if not prod:
             return HTMLResponse(
-                """<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+                f"""<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width,initial-scale=1">
                 <meta name="robots" content="noindex,nofollow">
-                <title>Producto no encontrado — Cannon</title>
-                <style>body{font-family:system-ui,sans-serif;background:#f4f6f9;color:#111;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}.box{background:#fff;padding:28px 22px;border-radius:16px;max-width:380px;box-shadow:0 6px 24px rgba(0,0,0,.08)}</style>
-                </head><body><div class="box"><h1 style="font-size:1.25rem;margin:0 0 8px;color:#0f2d52">Producto no disponible</h1><p style="margin:0;color:#555;font-size:.95rem">Consulta con un vendedor en tienda.</p></div></body></html>""",
+                <title>Producto no encontrado — {brand_title}</title>
+                <style>body{{font-family:system-ui,sans-serif;background:#f4f6f9;color:#111;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}}.box{{background:#fff;padding:28px 22px;border-radius:16px;max-width:380px;box-shadow:0 6px 24px rgba(0,0,0,.08)}}</style>
+                </head><body><div class="box"><h1 style="font-size:1.25rem;margin:0 0 8px;color:{color_primary}">Producto no disponible</h1><p style="margin:0;color:#555;font-size:.95rem">Consulta con un vendedor en tienda.</p></div></body></html>""",
                 status_code=404,
             )
 
@@ -177,10 +212,13 @@ def ficha_publica_producto(sku):
     finally:
         conn.close()
 
-    orden = {"1.0": 1, "1.5": 2, "2.0": 3, "2.5": 4, "3.0": 5, "Única": 99}
     plazas_ord = sorted(
         plazas,
-        key=lambda r: (float(r["precio_normal"] or 0), orden.get(r["plaza_codigo"], 50), r["plaza_codigo"]),
+        key=lambda r: (
+            float(r["precio_normal"] or 0),
+            tenant.ordenar_variante_peso(r["plaza_codigo"], tcfg),
+            r["plaza_codigo"],
+        ),
     )
 
     nombre_esc = html.escape(prod["nombre"])
@@ -193,15 +231,15 @@ def ficha_publica_producto(sku):
         p_sku = html.escape(p["sku"])
         normal = float(p["precio_normal"])
         dcto = float(p["descuento"] or 0)
-        oferta = _calcular_oferta_cannon(normal, dcto)
+        oferta = tenant.calcular_precio_oferta(normal, dcto, tcfg)
         es_actual = p["sku"].upper() == prod["sku"].upper()
         row_cls = "row active" if es_actual else "row"
         badge_dcto = f'<span class="badge">-{int(round(dcto))}%</span>' if dcto > 0 else ""
-        antes_html = f'<span class="antes">{_formato_clp(normal)}</span>' if dcto > 0 else ""
+        antes_html = f'<span class="antes">{tenant.formatear_moneda(normal, tcfg)}</span>' if dcto > 0 else ""
         filas_html.append(
             f'<div class="{row_cls}">'
             f'<div class="plaza-col"><strong>{plaza_txt}</strong><small>{p_sku}</small></div>'
-            f'<div class="price-col">{badge_dcto}{antes_html}<span class="ahora">{_formato_clp(oferta)}</span></div>'
+            f'<div class="price-col">{badge_dcto}{antes_html}<span class="ahora">{tenant.formatear_moneda(oferta, tcfg)}</span></div>'
             f"</div>"
         )
 
@@ -211,26 +249,26 @@ def ficha_publica_producto(sku):
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <title>{nombre_esc} — Cannon</title>
+  <title>{nombre_esc} — {brand_title}</title>
   <style>
     *{{box-sizing:border-box}}
     body{{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#eef2f6;color:#141a22;padding:16px}}
     .wrap{{max-width:480px;margin:0 auto}}
     .card{{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 28px rgba(15,45,82,.1);border:1px solid #dbe3ec}}
     .brand{{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}}
-    .cat{{background:#e8f0f8;color:#0f2d52;font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:999px;text-transform:uppercase}}
+    .cat{{background:#e8f0f8;color:{color_primary};font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:999px;text-transform:uppercase}}
     .sku-tag{{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:#52606d}}
-    h1{{font-size:1.3rem;line-height:1.25;margin:0 0 16px;color:#0c2340}}
+    h1{{font-size:1.3rem;line-height:1.25;margin:0 0 16px;color:{color_title}}}
     .list{{display:flex;flex-direction:column;gap:10px}}
     .row{{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid #e2e8f0;background:#fafbfd}}
-    .row.active{{border-color:#1f4e79;background:#f0f7ff}}
+    .row.active{{border-color:{color_accent};background:#f0f7ff}}
     .plaza-col{{display:flex;flex-direction:column;gap:2px}}
-    .plaza-col strong{{font-size:.98rem;color:#0f2d52}}
+    .plaza-col strong{{font-size:.98rem;color:{color_primary}}}
     .plaza-col small{{font-family:ui-monospace,Consolas,monospace;font-size:.72rem;color:#64748b}}
     .price-col{{display:flex;flex-direction:column;align-items:flex-end;gap:2px}}
-    .badge{{background:#c00000;color:#fff;font-size:.72rem;font-weight:800;padding:2px 7px;border-radius:999px}}
+    .badge{{background:{color_badge};color:#fff;font-size:.72rem;font-weight:800;padding:2px 7px;border-radius:999px}}
     .antes{{font-size:.82rem;color:#64748b;text-decoration:line-through}}
-    .ahora{{font-size:1.25rem;font-weight:900;color:#0c2340}}
+    .ahora{{font-size:1.25rem;font-weight:900;color:{color_title}}}
     .foot{{margin-top:16px;text-align:center;font-size:.78rem;font-weight:700;letter-spacing:.08em;color:#475569;text-transform:uppercase}}
   </style>
 </head>
@@ -243,7 +281,7 @@ def ficha_publica_producto(sku):
       </div>
       <h1>{nombre_esc}</h1>
       <div class="list">{''.join(filas_html)}</div>
-      <p class="foot">Confirmar precios en caja</p>
+      <p class="foot">{ficha_footer}</p>
     </section>
   </main>
 </body>
@@ -423,6 +461,11 @@ async def put_variant_availability(sku, request: Request):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
+        if not tenant.external_web_enabled():
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Búsqueda web externa no habilitada para esta tienda.",
+            )
         try:
             body = await request.json()
         except Exception:
@@ -439,6 +482,11 @@ async def put_size_availability(product_id, request: Request):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
+        if not tenant.external_web_enabled():
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Búsqueda web externa no habilitada para esta tienda.",
+            )
         try:
             body = await request.json()
         except Exception:
@@ -625,6 +673,15 @@ def sync_cannon_web_status(request: Request):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
+        if not tenant.external_web_enabled():
+            return {
+                "ok": True,
+                "enabled": False,
+                "status": "disabled",
+                "lastWebSyncAt": "",
+                "lastWebSyncCount": 0,
+                "lastWebSyncError": "",
+            }
         estado = cannon_web.obtener_estado_sync_web(conn)
         return {"ok": True, **estado}
     finally:
@@ -636,6 +693,11 @@ async def sync_cannon_web_run(request: Request):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
+        if not tenant.external_web_enabled():
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Sincronización web externa no habilitada para esta tienda.",
+            )
         res = await cannon_web.sincronizar_catalogo_web_masivo(conn)
         if not res.get("ok"):
             return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content=res)
@@ -688,6 +750,11 @@ async def guardar_imagen_catalogo(request: Request):
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
+        if not tenant.external_web_enabled():
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Búsqueda web externa no habilitada para esta tienda.",
+            )
         try:
             body = await request.json()
         except Exception:
@@ -726,6 +793,11 @@ async def consultar_web(
     conn = db.get_connection()
     try:
         auth.obtener_usuario_actual(request, conn)
+        if not tenant.external_web_enabled():
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="Búsqueda web externa no habilitada para esta tienda.",
+            )
         try:
             res = await cannon_web.consultar_con_cache(
                 conn,
@@ -833,10 +905,13 @@ def admin_descargar_catalogo(request: Request):
         sesion = auth.obtener_usuario_actual(request, conn)
         auth.exigir_admin(sesion)
         data_bytes = catalogo.exportar_catalogo_excel_bytes(conn)
+        tcfg = tenant.load_tenant_config()
+        raw_filename = tcfg.get("branding", {}).get("downloadFilename") or "Catalogo_Actual.xlsx"
+        safe_filename = re.sub(r'[^a-zA-Z0-9._-]+', "_", str(raw_filename)).strip("_") or "Catalogo_Actual.xlsx"
         return Response(
             content=data_bytes,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": 'attachment; filename="Catalogo_Cannon_Actual.xlsx"'},
+            headers={"Content-Disposition": f'attachment; filename="{safe_filename}"'},
         )
     finally:
         conn.close()

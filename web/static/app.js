@@ -30,6 +30,30 @@
     compact: "Compacta",
   };
 
+  function getTenantRuntime() {
+    return window.TenantRuntime || null;
+  }
+
+  function getTenantCfg() {
+    const rt = getTenantRuntime();
+    return rt && typeof rt.get === "function" ? rt.get() : null;
+  }
+
+  function getTenantBranding() {
+    const cfg = getTenantCfg();
+    return (cfg && cfg.branding) || {};
+  }
+
+  function getTenantSigns() {
+    const cfg = getTenantCfg();
+    return (cfg && cfg.signs) || {};
+  }
+
+  function isExternalWebEnabled() {
+    const rt = getTenantRuntime();
+    return rt && typeof rt.isExternalWebEnabled === "function" ? rt.isExternalWebEnabled() : true;
+  }
+
   let CATALOG = window.CANNON_CATALOG || { meta: {}, categories: [], products: [] };
   const BUNDLED_BUILD_ID = (CATALOG.meta && CATALOG.meta.catalogBuildId) || "";
 
@@ -2235,6 +2259,7 @@
   }
 
   async function runDetailWebCheck() {
+    if (!isExternalWebEnabled()) return;
     const product = getProductById(state.detail.productId);
     if (!product) return;
     const variant =
@@ -2307,6 +2332,7 @@
   }
 
   async function runScannerWebLookup() {
+    if (!isExternalWebEnabled()) return;
     const code = String(scannerWebLookupSku || (els.scannerSkuInput && els.scannerSkuInput.value) || "").trim();
     if (!code || !els.scannerWebLookupBtn || !els.scannerWebLookupResult) return;
     scannerState.paused = true;
@@ -2746,11 +2772,12 @@
         ? window.CannonPdf.formatDateParts(new Date())
         : { dateDisplay: new Date().toLocaleDateString("es-CL"), timeDisplay: "" };
 
+    const branchShort = getTenantBranding().branchShort || "Florida Center";
     if (els.pdfExportSubtitle) {
-      els.pdfExportSubtitle.textContent = `Local Florida Center · ${dt.dateDisplay}${dt.timeDisplay ? " · " + dt.timeDisplay : ""}`;
+      els.pdfExportSubtitle.textContent = `Local ${branchShort} · ${dt.dateDisplay}${dt.timeDisplay ? " · " + dt.timeDisplay : ""}`;
     }
     if (els.pdfSummaryMeta) {
-      els.pdfSummaryMeta.textContent = `Florida Center · ${dt.dateDisplay} · ${sum.totalCount} ${sum.totalCount === 1 ? "unidad" : "unidades"}`;
+      els.pdfSummaryMeta.textContent = `${branchShort} · ${dt.dateDisplay} · ${sum.totalCount} ${sum.totalCount === 1 ? "unidad" : "unidades"}`;
     }
     if (els.pdfSummaryOriginal) els.pdfSummaryOriginal.textContent = formatClp(sum.totalPvp);
     if (els.pdfSummaryDiscount) els.pdfSummaryDiscount.textContent = `-${formatClp(sum.totalSavings)}`;
@@ -2877,9 +2904,10 @@
     const p = getProductById(initialId);
 
     if (els.offerProductSubtitle) {
+      const branch = getTenantBranding().branch || "Mall Florida Center";
       els.offerProductSubtitle.textContent = p
         ? p.name
-        : "Aplica un precio especial solo en Mall Florida Center";
+        : `Aplica un precio especial solo en ${branch}`;
     }
 
     els.offerProductSelectGroup.hidden = Boolean(productId);
@@ -3842,8 +3870,8 @@
         template: tpl,
         logo: "navidad",
         customHeaderUrl: "",
-        headerLine1: "ESTA NAVIDAD",
-        headerLine2: "REGALA CANNON",
+        headerLine1: getTenantSigns().defaultHeaderLine1 || "ESTA NAVIDAD",
+        headerLine2: getTenantSigns().defaultHeaderLine2 || "REGALA CANNON",
         style: {
           fontFamily: "montserrat",
           currencyMode: "space",
@@ -3852,10 +3880,10 @@
           elements: {},
         },
         title: "",
-        brandSubtitle: "Cannon Home",
+        brandSubtitle: getTenantSigns().defaultBrandSubtitle || getTenantBranding().name || "Cannon Home",
         heroBadge: "",
         showQr: true,
-        footerText: "CONFIRMAR PRECIOS EN CAJA",
+        footerText: getTenantSigns().footerNote || "CONFIRMAR PRECIOS EN CAJA",
         rows: [],
         packGroups: [],
       };
@@ -5017,6 +5045,10 @@
     }
 
     function calcCannonDiscountPrice(basePrice, pct) {
+      const rt = getTenantRuntime();
+      if (rt && typeof rt.calculateOfferPrice === "function") {
+        return rt.calculateOfferPrice(basePrice, pct);
+      }
       const p = Number(basePrice) || 0;
       const d = Math.max(0, Math.min(99, Number(pct) || 0));
       if (p <= 0 || d <= 0) return Math.max(0, Math.round(p));
@@ -5290,8 +5322,8 @@
       const tCss = elTransformCss(eh);
 
       if (sign.logo === "custom_text") {
-        const l1 = String(sign.headerLine1 || "ESTA NAVIDAD").trim();
-        const l2 = String(sign.headerLine2 || "REGALA CANNON").trim();
+        const l1 = String(sign.headerLine1 || getTenantSigns().defaultHeaderLine1 || "ESTA NAVIDAD").trim();
+        const l2 = String(sign.headerLine2 || getTenantSigns().defaultHeaderLine2 || "REGALA CANNON").trim();
         const l2Sz = Number(eh.size) || defs.header.size;
         const l1Sz = Math.max(9, Math.round(l2Sz * 0.78 * 10) / 10);
         const l2Bold = typeof eh.bold === "boolean" ? eh.bold : true;

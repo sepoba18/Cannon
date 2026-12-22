@@ -11,6 +11,8 @@ UPLOADS_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "cannon.db"
 EXCEL_PATH = Path(os.getenv("EXCEL_PATH", str(DATA_DIR / "precios.xlsx")))
 STATIC_DIR = BASE_DIR / "static"
+TENANTS_DIR = BASE_DIR / "tenants"
+TENANT_CONFIG_PATH = Path(os.getenv("TENANT_CONFIG_PATH", str(TENANTS_DIR / "cannon.json")))
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://c.spirifly.app").rstrip("/")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-cambiar-en-produccion")

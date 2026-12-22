@@ -1,10 +1,22 @@
 (() => {
   "use strict";
 
-  const PUBLIC_BASE =
-    window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+  function getTenantRuntime() {
+    return window.TenantRuntime || null;
+  }
+
+  function getTenantCfg() {
+    const rt = getTenantRuntime();
+    return rt && typeof rt.get === "function" ? rt.get() : null;
+  }
+
+  function getPublicBase() {
+    const rt = getTenantRuntime();
+    if (rt && typeof rt.getPublicBaseUrl === "function") return rt.getPublicBaseUrl();
+    return window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
       ? "https://c.spirifly.app"
       : window.location.origin;
+  }
 
   let CATALOGO = [];
   let logoActualUrl = "/static/logo-cartel.png";
@@ -35,6 +47,10 @@
   }
 
   function calcularPrecioOferta(precioNormal, descPorcentaje) {
+    const rt = getTenantRuntime();
+    if (rt && typeof rt.calculateOfferPrice === "function") {
+      return rt.calculateOfferPrice(precioNormal, descPorcentaje);
+    }
     if (!descPorcentaje || descPorcentaje <= 0) return Math.round(precioNormal);
     const raw = precioNormal * (1 - descPorcentaje / 100);
     return Math.max(0, Math.round(raw / 100) * 100 - 10);
@@ -72,8 +88,14 @@
   function obtenerQrPayload(sku) {
     const limpio = String(sku || "").trim();
     if (!limpio || qrMode === "none") return "";
-    if (qrMode === "ficha") return `${PUBLIC_BASE}/p/${encodeURIComponent(limpio)}`;
-    if (qrMode === "web") return `https://cannonhome.cl/catalogsearch/result/?q=${encodeURIComponent(limpio)}`;
+    if (qrMode === "ficha") return `${getPublicBase()}/p/${encodeURIComponent(limpio)}`;
+    if (qrMode === "web") {
+      const rt = getTenantRuntime();
+      if (rt && typeof rt.getExternalSearchUrl === "function") {
+        return rt.getExternalSearchUrl(limpio);
+      }
+      return `https://cannonhome.cl/catalogsearch/result/?q=${encodeURIComponent(limpio)}`;
+    }
     return limpio;
   }
 
@@ -83,19 +105,22 @@
   }
 
   function construirCajaQr(skuPrincipal, conNotaCaja = false) {
+    const tcfg = getTenantCfg();
+    const signs = (tcfg && tcfg.signs) || {};
+    const footerNote = escapeHtml(signs.footerNote || "CONFIRMAR PRECIOS EN CAJA");
     const payload = obtenerQrPayload(skuPrincipal);
     if (!payload) {
       return `
         <div class="poster-bottom">
-          <div class="footer-msg-only">CONFIRMAR PRECIOS EN CAJA</div>
+          <div class="footer-msg-only">${footerNote}</div>
         </div>
       `;
     }
     const qrUrl = `/api/qr.svg?data=${encodeURIComponent(payload)}`;
-    const titulo = escapeHtml($("qr-titulo").value.trim() || "ESCANEA EL QR");
-    const sub = escapeHtml($("qr-subtitulo").value.trim() || "Y CONSULTA TU PRECIO");
-    const pie = formatearPieQr($("qr-pie").value.trim() || "con el código de barra del producto.");
-    const nota = conNotaCaja ? `<div class="full-footer-note">CONFIRMAR PRECIOS EN CAJA</div>` : "";
+    const titulo = escapeHtml($("qr-titulo").value.trim() || signs.qrTitle || "ESCANEA EL QR");
+    const sub = escapeHtml($("qr-subtitulo").value.trim() || signs.qrSubtitle || "Y CONSULTA TU PRECIO");
+    const pie = formatearPieQr($("qr-pie").value.trim() || signs.qrFooter || "con el código de barra del producto.");
+    const nota = conNotaCaja ? `<div class="full-footer-note">${footerNote}</div>` : "";
 
     return `
       <div class="poster-bottom">
@@ -113,17 +138,12 @@
   }
 
   function ordenarVariantes(variantes) {
-    const pesoMedidas = {
-      "1.0": 1, "1.5": 2, "2.0": 3, "2.5": 4, "3.0": 5,
-      "40x60": 10, "50x70": 11, "50x90": 12,
-      "Visita": 20, "Mano": 21, "Baño": 22, "Sábana": 23, "Sábana Baño": 24,
-      "Única": 50,
-    };
+    const rt = getTenantRuntime();
     return [...variantes].sort((a, b) => {
       const diffPrecio = (Number(a.precio_normal) || 0) - (Number(b.precio_normal) || 0);
       if (diffPrecio !== 0) return diffPrecio;
-      const pA = pesoMedidas[a.plaza_codigo] !== undefined ? pesoMedidas[a.plaza_codigo] : 99;
-      const pB = pesoMedidas[b.plaza_codigo] !== undefined ? pesoMedidas[b.plaza_codigo] : 99;
+      const pA = rt && typeof rt.getVariantWeight === "function" ? rt.getVariantWeight(a.plaza_codigo) : 50;
+      const pB = rt && typeof rt.getVariantWeight === "function" ? rt.getVariantWeight(b.plaza_codigo) : 50;
       if (pA !== pB) return pA - pB;
       return String(a.plaza_codigo || "").localeCompare(String(b.plaza_codigo || ""));
     });
@@ -453,7 +473,42 @@
     $("btn-print").addEventListener("click", () => window.print());
   }
 
+  function aplicarConfigTienda() {
+    const rt = getTenantRuntime();
+    const cfg = getTenantCfg();
+    if (!cfg) return;
+    const branding = cfg.branding || {};
+    if (branding.posterLogoUrl) {
+      logoActualUrl = branding.posterLogoUrl;
+    }
+    const selQr = $("select-qr-mode");
+    if (selQr && rt && typeof rt.isExternalWebEnabled === "function") {
+      const webOpt = selQr.querySelector('option[value="web"]');
+      if (webOpt) {
+        const extOk = rt.isExternalWebEnabled();
+        webOpt.hidden = !extOk;
+        webOpt.disabled = !extOk;
+        if (extOk) {
+          const lbl = rt.getExternalWebLabel();
+          if (lbl) webOpt.textContent = `Web oficial ${lbl} (por SKU)`;
+        } else if (selQr.value === "web") {
+          selQr.value = "ficha";
+          qrMode = "ficha";
+        }
+      }
+    }
+  }
+
   async function init() {
+    const rt = getTenantRuntime();
+    if (rt && rt.ready) {
+      await rt.ready;
+    }
+    aplicarConfigTienda();
+    window.addEventListener("tenant:ready", () => {
+      aplicarConfigTienda();
+      if (CATALOGO.length) renderCartel();
+    });
     bindEvents();
     const params = new URLSearchParams(window.location.search);
     const skuParam = params.get("sku") || "";

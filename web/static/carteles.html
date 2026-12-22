@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Generador de Carteles PDF + QR — Cannon</title>
+  <title data-tenant-title="Generador de Carteles PDF + QR — {name}">Generador de Carteles PDF + QR — Cannon</title>
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,7 +15,7 @@
   <aside class="sidebar">
     <div class="sidebar-top">
       <div>
-        <h1>Cartelería Cannon</h1>
+        <h1 data-tenant-text="branding.name">Cartelería Cannon</h1>
         <p class="desc">2 formatos limpios con QR y ajuste real para PDF</p>
       </div>
       <a href="/" class="back-btn" title="Volver al Cotizador">← Cotizador</a>
@@ -52,9 +52,9 @@
 
       <div id="seccion-cabecera-txt">
         <label for="input-campana">Línea 1 (Título)</label>
-        <input type="text" id="input-campana" value="ESTA NAVIDAD">
+        <input type="text" id="input-campana" value="ESTA NAVIDAD" data-tenant-value="signs.defaultHeaderLine1">
         <label for="input-marca" style="margin-top:6px;">Línea 2 (Negrita)</label>
-        <input type="text" id="input-marca" value="REGALA CANNON">
+        <input type="text" id="input-marca" value="REGALA CANNON" data-tenant-value="signs.defaultHeaderLine2">
       </div>
 
       <div id="seccion-cabecera-img" style="display: none;">
@@ -71,19 +71,19 @@
       <div>
         <label for="select-qr-mode">Destino del Código QR</label>
         <select id="select-qr-mode">
-          <option value="ficha">Ficha cliente c.spirifly.app (/p/SKU)</option>
-          <option value="web">Web oficial cannonhome.cl (por SKU)</option>
+          <option value="ficha">Ficha cliente (/p/SKU)</option>
+          <option value="web" data-tenant-feature="externalWebLookup">Web oficial externa (por SKU)</option>
           <option value="sku">Solo código SKU (escáner interno)</option>
           <option value="none">Sin código QR</option>
         </select>
       </div>
       <div id="qr-text-fields">
         <label for="qr-titulo">Título QR</label>
-        <input type="text" id="qr-titulo" value="ESCANEA EL QR">
+        <input type="text" id="qr-titulo" value="ESCANEA EL QR" data-tenant-value="signs.qrTitle">
         <label for="qr-subtitulo" style="margin-top:6px;">Subtítulo QR</label>
-        <input type="text" id="qr-subtitulo" value="Y CONSULTA TU PRECIO">
+        <input type="text" id="qr-subtitulo" value="Y CONSULTA TU PRECIO" data-tenant-value="signs.qrSubtitle">
         <label for="qr-pie" style="margin-top:6px;">Pie QR</label>
-        <input type="text" id="qr-pie" value="con el código de barra del producto.">
+        <input type="text" id="qr-pie" value="con el código de barra del producto." data-tenant-value="signs.qrFooter">
       </div>
     </div>
 
@@ -205,6 +205,7 @@
     <div class="sheet" id="cartel-sheet"></div>
   </main>
 
-  <script src="/static/carteles.js?v=7"></script>
+  <script src="/static/tenant-runtime.js?v=32"></script>
+  <script src="/static/carteles.js?v=8"></script>
 </body>
 </html>

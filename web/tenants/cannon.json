@@ -1,0 +1,128 @@
+{
+  "branding": {
+    "slug": "cannon",
+    "name": "Cannon Home",
+    "shortName": "Cannon",
+    "brandName": "Cannon",
+    "branch": "Mall Florida Center",
+    "branchShort": "Florida Center",
+    "tagline": "Consulta de Precios",
+    "clientNotice": "Precios vigentes hoy en Cannon Home · Mall Florida Center · Sujeto a disponibilidad en sala.",
+    "fichaFooter": "Confirmar precios en caja",
+    "posterLogoUrl": "/static/logo-cartel.png",
+    "downloadFilename": "Catalogo_Cannon_Actual.xlsx"
+  },
+  "pwa": {
+    "name": "Cannon Web — Cotizador",
+    "shortName": "Cannon",
+    "description": "Cotizador y catálogo comercial Cannon",
+    "themeColor": "#8B2635",
+    "manifestThemeColor": "#1b4d89",
+    "backgroundColor": "#f6f8fc"
+  },
+  "theme": {
+    "primaryLight": "#A6192E",
+    "primaryDark": "#D94457",
+    "primaryHoverLight": "#8E1426",
+    "primaryHoverDark": "#E5586A",
+    "primaryContainerLight": "#FCE8EB",
+    "primaryContainerDark": "#5D1924",
+    "onPrimaryContainerLight": "#72101F",
+    "onPrimaryContainerDark": "#FFDADF",
+    "fichaPrimary": "#0f2d52",
+    "fichaTitle": "#0c2340",
+    "fichaAccent": "#1f4e79",
+    "fichaBadge": "#c00000"
+  },
+  "currency": {
+    "code": "CLP",
+    "symbol": "$",
+    "thousandsSeparator": ".",
+    "spaceAfterSymbol": true
+  },
+  "pricing": {
+    "roundingRule": "cannon_90",
+    "storeSourceLabel": "Navidad",
+    "webSourceLabel": "Solo Web"
+  },
+  "variants": {
+    "mode": "plazas",
+    "defaultLabel": "Única",
+    "order": {
+      "1.0": 1,
+      "1.5": 2,
+      "2.0": 3,
+      "2.5": 4,
+      "3.0": 5,
+      "40x60": 10,
+      "50x70": 11,
+      "50x90": 12,
+      "Visita": 20,
+      "Mano": 21,
+      "Baño": 22,
+      "Sábana": 23,
+      "Sábana Baño": 24,
+      "Única": 99
+    },
+    "aliases": {
+      "1.0": "1.0",
+      "1": "1.0",
+      "1 plaza": "1.0",
+      "1.0 plaza": "1.0",
+      "1.0 plazas": "1.0",
+      "1.5": "1.5",
+      "1,5": "1.5",
+      "1½": "1.5",
+      "1½ plaza": "1.5",
+      "1½ plazas": "1.5",
+      "1.5 plaza": "1.5",
+      "1.5 plazas": "1.5",
+      "2.0": "2.0",
+      "2": "2.0",
+      "2 plaza": "2.0",
+      "2 plazas": "2.0",
+      "2.0 plaza": "2.0",
+      "2.0 plazas": "2.0",
+      "2.5": "2.5",
+      "2,5": "2.5",
+      "2.5 plaza": "2.5",
+      "2.5 plazas": "2.5",
+      "king": "2.5",
+      "3.0": "3.0",
+      "3": "3.0",
+      "3 plaza": "3.0",
+      "3 plazas": "3.0",
+      "3.0 plaza": "3.0",
+      "3.0 plazas": "3.0",
+      "super king": "3.0",
+      "superking": "3.0",
+      "súper king": "3.0",
+      "unica": "Única",
+      "única": "Única"
+    }
+  },
+  "signs": {
+    "defaultHeaderLine1": "ESTA NAVIDAD",
+    "defaultHeaderLine2": "REGALA CANNON",
+    "defaultBrandSubtitle": "Cannon Home",
+    "qrTitle": "ESCANEA EL QR",
+    "qrSubtitle": "Y CONSULTA TU PRECIO",
+    "qrFooter": "con el código de barra del producto.",
+    "footerNote": "CONFIRMAR PRECIOS EN CAJA"
+  },
+  "catalog": {
+    "preferredSheetNames": ["Catálogo Cannon", "Resumen General"],
+    "defaultProductFallback": "Producto Cannon Home"
+  },
+  "features": {
+    "externalWebLookup": {
+      "enabled": true,
+      "provider": "cannonhome",
+      "label": "cannonhome.cl",
+      "searchUrlTemplate": "https://cannonhome.cl/catalogsearch/result/?q={sku}"
+    },
+    "storeStock": true,
+    "campaignMode": true,
+    "signs": true
+  }
+}

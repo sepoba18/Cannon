@@ -11,7 +11,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Cannon Home · Consulta de Precios · Mall Florida Center</title>
+    <title data-tenant-title="{name} · Consulta de Precios · {branch}">Cannon Home · Consulta de Precios · Mall Florida Center</title>
     <script>
       (function () {
         try {
@@ -54,8 +54,8 @@
               </svg>
             </span>
             <span class="pc-brand-text">
-              <strong>Cannon Home</strong>
-              <small>Florida Center</small>
+              <strong data-tenant-text="branding.name">Cannon Home</strong>
+              <small data-tenant-text="branding.branchShort">Florida Center</small>
             </span>
           </button>
 
@@ -238,7 +238,7 @@
             <div class="topbar-brand">
               <div class="brand-wordmark">
                 <div class="brand-title-line">
-                  <span class="brand-title">Cannon Home</span>
+                  <span class="brand-title" data-tenant-text="branding.name">Cannon Home</span>
                   <button
                     type="button"
                     class="store-status-pill"
@@ -889,8 +889,8 @@
               <div class="pack-tier-grid" id="detailPackGrid"></div>
             </div>
 
-            <!-- Live Web Check Card (cannonhome.cl) -->
-            <section class="web-check-card" id="detailWebCheckCard" aria-label="Consulta en vivo en cannonhome.cl">
+            <!-- Live Web Check Card (external adapter) -->
+            <section class="web-check-card" id="detailWebCheckCard" data-tenant-feature="externalWebLookup" aria-label="Consulta en vivo en web externa">
               <div class="web-check-head">
                 <div class="web-check-meta">
                   <svg class="web-check-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -1178,7 +1178,7 @@
               <span class="client-total-label">Total a pagar hoy</span>
               <span class="client-total-value tabular-nums" id="clientTotalValue">$0</span>
             </div>
-            <p class="client-legal-note">
+            <p class="client-legal-note" data-tenant-text="branding.clientNotice">
               Precios vigentes hoy en Cannon Home · Mall Florida Center · Sujeto a disponibilidad en sala.
             </p>
           </aside>
@@ -1642,8 +1642,8 @@
         <div class="cannon-login-brand">
           <img src="/static/icon.svg" alt="" width="44" height="44" />
           <div>
-            <h1 id="cannonLoginTitle">Cannon Home</h1>
-            <p>Consulta de precios y cotizador</p>
+            <h1 id="cannonLoginTitle" data-tenant-text="branding.name">Cannon Home</h1>
+            <p data-tenant-text="branding.tagline">Consulta de precios y cotizador</p>
           </div>
         </div>
         <form id="cannonLoginForm" class="cannon-login-form" novalidate>
@@ -1730,12 +1730,13 @@
       </div>
     </dialog>
 
+    <script src="/static/tenant-runtime.js?v=32"></script>
     <script src="/static/vendor/zxing/index.js"></script>
     <script src="/static/sound.js"></script>
     <script src="/static/sync-bridge.js?v=30"></script>
-    <script src="/static/pdf-export.js"></script>
+    <script src="/static/pdf-export.js?v=32"></script>
     <script src="/static/sign-pdf.js?v=30"></script>
-    <script src="/static/app.js?v=30"></script>
+    <script src="/static/app.js?v=32"></script>
     <script src="/static/auth-admin.js?v=2"></script>
   </body>
 </html>

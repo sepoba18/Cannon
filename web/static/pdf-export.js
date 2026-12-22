@@ -67,6 +67,14 @@
   }
 
   function buildQuotePayload(cartSummary, sellerName, sellerPhone, nowDate) {
+    const tcfg = (window.TenantRuntime && window.TenantRuntime.get()) || {};
+    const branding = tcfg.branding || {};
+    const fallbackProduct = (tcfg.catalog && tcfg.catalog.defaultProductFallback) || "Producto Cannon Home";
+    const storeShort = branding.branchShort || "Florida Center";
+    const storeName = branding.name || "Cannon Home";
+    const storeBranch = branding.branch || "Mall Florida Center";
+    const storeFull = `${storeName} · Local ${storeBranch}`;
+    const safeSlug = String(branding.slug || "cannon").replace(/[^a-z0-9_-]+/gi, "_");
     const summary = cartSummary || { lines: [], totalCount: 0, totalPvp: 0, totalFinal: 0, totalSavings: 0 };
     const dt = formatDateParts(nowDate || new Date());
     const items = (summary.lines || []).map((line) => {
@@ -87,7 +95,7 @@
 
       return {
         sku: String(variant.sku || "").trim().toUpperCase(),
-        name: String(product.name || "Producto Cannon Home").trim(),
+        name: String(product.name || fallbackProduct).trim(),
         meta: metaParts.join(" · "),
         qty,
         originalTotal,
@@ -103,11 +111,13 @@
     const totalDiscount = Math.max(0, subtotalOriginal - totalFinal);
 
     return {
-      store: "Florida Center",
-      storeFull: "Cannon Home · Local Mall Florida Center",
+      store: storeShort,
+      storeName,
+      storeFull,
+      fallbackProduct,
       dateDisplay: dt.dateDisplay,
       timeDisplay: dt.timeDisplay,
-      filename: `Cotizacion_Cannon_Florida_${dt.fileStamp}.pdf`,
+      filename: `Cotizacion_${safeSlug}_${dt.fileStamp}.pdf`,
       sellerName: String(sellerName || "").trim(),
       sellerPhone: String(sellerPhone || "").trim(),
       totalUnits: Number(summary.totalCount) || items.reduce((acc, it) => acc + it.qty, 0),
@@ -226,15 +236,18 @@
     if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length + 3) {
       lines[maxLines - 1] = lines[maxLines - 1].slice(0, maxChars - 3) + "...";
     }
-    return lines.length ? lines : ["Producto Cannon Home"];
+    const tcfg = (window.TenantRuntime && window.TenantRuntime.get()) || {};
+    const fallbackProduct = (tcfg.catalog && tcfg.catalog.defaultProductFallback) || "Producto Cannon Home";
+    return lines.length ? lines : [fallbackProduct];
   }
 
   function drawPageHeader(cmds, quote, isFirstPage) {
-    // Brand burgundy monogram box
+    const brandTitle = quote.storeName || "Cannon Home";
+    const monogram = `${brandTitle.trim().charAt(0).toUpperCase() || "C"}.`;
     fillRect(cmds, MARGIN, 32, 32, 32, [166, 25, 46]);
-    drawText(cmds, "C.", MARGIN + 7.5, 53.5, 16, "F2", [255, 255, 255]);
+    drawText(cmds, monogram, MARGIN + 7.5, 53.5, 16, "F2", [255, 255, 255]);
 
-    drawText(cmds, "Cannon Home", MARGIN + 42, 46, 16.5, "F2", [30, 26, 24]);
+    drawText(cmds, brandTitle, MARGIN + 42, 46, 16.5, "F2", [30, 26, 24]);
     drawText(cmds, "COTIZACIÓN DE PRODUCTOS", MARGIN + 42, 60, 8.8, "F2", [166, 25, 46]);
 
     // Store & date metadata right-aligned
@@ -368,7 +381,7 @@
       drawHLine(pCmds, MARGIN, PAGE_W - MARGIN, PAGE_H - 46, [221, 210, 198], 0.6);
       drawText(
         pCmds,
-        `Cannon Home · Local ${q.store} · Valores vigentes al ${q.dateDisplay} sujetos a stock en sala`,
+        `${q.storeName || "Cannon Home"} · Local ${q.store} · Valores vigentes al ${q.dateDisplay} sujetos a stock en sala`,
         MARGIN,
         PAGE_H - 31,
         8,
