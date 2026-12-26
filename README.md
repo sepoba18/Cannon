@@ -41,6 +41,17 @@ Revisa la documentación completa de backend, fallback y pruebas en [`web/README
 
 ---
 
+## Documentación Completa (`docs/`)
+
+Toda la documentación del proyecto está centralizada en **[`docs/`](docs/README.md)**:
+
+- **[Guía para Vendedores](docs/guia-vendedores.md)** — uso diario de Web y APK en lenguaje simple (instalación, escáner, Modo Cliente, Carrito PDF y Carteles).
+- **[Arquitectura](docs/arquitectura.md)** — diagrama del sistema, módulos backend/frontend, endpoints API y frontera con `multitienda-saas`.
+- **[Operación y Despliegue](docs/operacion-y-despliegue.md)** — entorno local, servicios Ubuntu (`systemd` / `cloudflared`), scripts, fallback Cloudflare y pruebas.
+- **[App Android](docs/android.md)** — clases Java, layouts XML, dependencias y compilación debug/release firmada.
+
+---
+
 ## Estructura del Proyecto
 
 ```text

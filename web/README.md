@@ -2,6 +2,8 @@
 
 Cotizador comercial, catálogo en tiempo real, stock referencial y Estudio de Carteles para productos Cannon, servido como Progressive Web App (PWA) privada con respaldo offline, proxy GraphQL hacia `cannonhome.cl` y capa fallback en Cloudflare Workers.
 
+> **Documentación centralizada:** revisa el índice completo en [`docs/README.md`](../docs/README.md), la arquitectura y endpoints en [`docs/arquitectura.md`](../docs/arquitectura.md), la guía para vendedores en [`docs/guia-vendedores.md`](../docs/guia-vendedores.md) y el runbook de operación en [`docs/operacion-y-despliegue.md`](../docs/operacion-y-despliegue.md).
+
 ## Arquitectura
 
 ```mermaid
